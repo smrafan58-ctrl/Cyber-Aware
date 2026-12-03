@@ -1,0 +1,28 @@
+# Maven build output
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+
+# IDE & Editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+
+# Logs & Environment
+*.log
+.env
+.env.*
+application-local.properties
+
+# OS files
+.DS_Store
+Thumbs.db
