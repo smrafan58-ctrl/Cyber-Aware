@@ -14,5 +14,11 @@ public interface ScanHistoryRepository extends JpaRepository<ScanHistory, Long> 
 
     List<ScanHistory> findTop5ByOrderByScannedAtDescIdDesc();
 
+    List<ScanHistory> findAllByOrderByScannedAtDescIdDesc();
+
     long countByRiskLevel(String riskLevel);
+
+    long countByThreatCategory(String threatCategory);
+
+    long countByBlacklistStatus(String blacklistStatus);
 }

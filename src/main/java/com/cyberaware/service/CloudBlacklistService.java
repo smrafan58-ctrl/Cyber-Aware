@@ -13,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.cyberaware.dto.BlacklistCheckResult;
+import com.cyberaware.dto.BlacklistEntryRequest;
 import com.cyberaware.model.BlacklistedUrl;
 import com.cyberaware.repository.BlacklistedUrlRepository;
 import org.slf4j.Logger;
@@ -44,6 +45,11 @@ public class CloudBlacklistService {
     private static final Pattern HOST_FALLBACK_PATTERN = Pattern.compile(
             "^(?:https?://)?(?:[^/@\\s]+@)?([^/:?\\s#]+)",
             Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern DOMAIN_VALIDATION_PATTERN = Pattern.compile(
+            "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9]{2,59})$"
+                    + "|^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$"
     );
 
     private final BlacklistedUrlRepository blacklistedUrlRepository;
@@ -152,6 +158,58 @@ public class CloudBlacklistService {
                     matchReasons,
                     new ArrayList<>(matchedCategories));
         }
+    }
+
+    public List<BlacklistedUrl> getAllBlacklistedUrls() {
+        return blacklistedUrlRepository.findAllByOrderByReportedAtDesc();
+    }
+
+    /**
+     * Validates, normalizes, and saves a new domain to the BlacklistedUrl table.
+     */
+    public BlacklistedUrl addBlacklistEntry(BlacklistEntryRequest request) {
+        if (request == null || request.getDomain() == null || request.getDomain().isBlank()) {
+            throw new IllegalArgumentException("Domain or URL must not be empty.");
+        }
+        String normalized = normalizeDomain(request.getDomain());
+        if (normalized.isEmpty() || !DOMAIN_VALIDATION_PATTERN.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("Please enter a valid domain or IPv4 address (e.g. evil-site.com).");
+        }
+        if (blacklistedUrlRepository.existsByDomainIgnoreCase(normalized)) {
+            throw new IllegalStateException("Domain '" + normalized + "' is already in the blacklist.");
+        }
+
+        String category = normalizeAdminCategory(request.getThreatCategory());
+        String reason = (request.getReason() != null && !request.getReason().isBlank())
+                ? request.getReason().trim()
+                : "Added by administrator via CyberAware Admin Portal";
+
+        BlacklistedUrl entry = new BlacklistedUrl(normalized, category, reason, "ADMIN_PORTAL");
+        return blacklistedUrlRepository.save(entry);
+    }
+
+    /**
+     * Removes a blacklisted domain entry by ID.
+     */
+    public void deleteBlacklistEntry(Long id) {
+        if (id == null || !blacklistedUrlRepository.existsById(id)) {
+            throw new IllegalArgumentException("Blacklist entry not found with ID: " + id);
+        }
+        blacklistedUrlRepository.deleteById(id);
+    }
+
+    private String normalizeAdminCategory(String category) {
+        if (category == null || category.isBlank()) {
+            return "Phishing";
+        }
+        String trimmed = category.trim();
+        if (trimmed.equalsIgnoreCase("Malware") || trimmed.equalsIgnoreCase("Malicious Application")) {
+            return "Malware";
+        }
+        if (trimmed.equalsIgnoreCase("Unwanted Software")) {
+            return "Unwanted Software";
+        }
+        return "Phishing";
     }
 
     /**
