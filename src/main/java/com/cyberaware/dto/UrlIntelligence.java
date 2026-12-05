@@ -3,22 +3,31 @@ package com.cyberaware.dto;
 import java.util.List;
 
 /**
- * Live network/structural intelligence collected for a scanned URL
- * (DNS resolution, TLS certificate metadata, redirects, and entropy).
+ * Live network and structural intelligence collected for a scanned URL:
+ * multi-record DNS, reverse DNS, TLS certificate & cipher details, HTTP
+ * security headers audit, redirect trace, entropy, and URL anatomy.
  */
 public class UrlIntelligence {
 
     private boolean dnsResolved;
     private String resolvedIp;
+    private List<String> resolvedIps;
+    private String reverseDns;
     private String dnsStatus;
 
     private boolean tlsChecked;
     private boolean tlsValid;
+    private boolean tlsSelfSigned;
     private String tlsIssuer;
+    private String tlsSubject;
+    private String tlsProtocol;
+    private String tlsCipherSuite;
     private Long tlsDaysRemaining;
     private String tlsStatus;
 
     private int httpStatusCode;
+    private String serverHeader;
+    private List<SecurityHeaderCheck> securityHeaders;
     private List<String> redirectChain;
     private double domainEntropy;
     private UrlAnatomy anatomy;
@@ -40,6 +49,22 @@ public class UrlIntelligence {
 
     public void setResolvedIp(String resolvedIp) {
         this.resolvedIp = resolvedIp;
+    }
+
+    public List<String> getResolvedIps() {
+        return resolvedIps;
+    }
+
+    public void setResolvedIps(List<String> resolvedIps) {
+        this.resolvedIps = resolvedIps;
+    }
+
+    public String getReverseDns() {
+        return reverseDns;
+    }
+
+    public void setReverseDns(String reverseDns) {
+        this.reverseDns = reverseDns;
     }
 
     public String getDnsStatus() {
@@ -66,12 +91,44 @@ public class UrlIntelligence {
         this.tlsValid = tlsValid;
     }
 
+    public boolean isTlsSelfSigned() {
+        return tlsSelfSigned;
+    }
+
+    public void setTlsSelfSigned(boolean tlsSelfSigned) {
+        this.tlsSelfSigned = tlsSelfSigned;
+    }
+
     public String getTlsIssuer() {
         return tlsIssuer;
     }
 
     public void setTlsIssuer(String tlsIssuer) {
         this.tlsIssuer = tlsIssuer;
+    }
+
+    public String getTlsSubject() {
+        return tlsSubject;
+    }
+
+    public void setTlsSubject(String tlsSubject) {
+        this.tlsSubject = tlsSubject;
+    }
+
+    public String getTlsProtocol() {
+        return tlsProtocol;
+    }
+
+    public void setTlsProtocol(String tlsProtocol) {
+        this.tlsProtocol = tlsProtocol;
+    }
+
+    public String getTlsCipherSuite() {
+        return tlsCipherSuite;
+    }
+
+    public void setTlsCipherSuite(String tlsCipherSuite) {
+        this.tlsCipherSuite = tlsCipherSuite;
     }
 
     public Long getTlsDaysRemaining() {
@@ -96,6 +153,22 @@ public class UrlIntelligence {
 
     public void setHttpStatusCode(int httpStatusCode) {
         this.httpStatusCode = httpStatusCode;
+    }
+
+    public String getServerHeader() {
+        return serverHeader;
+    }
+
+    public void setServerHeader(String serverHeader) {
+        this.serverHeader = serverHeader;
+    }
+
+    public List<SecurityHeaderCheck> getSecurityHeaders() {
+        return securityHeaders;
+    }
+
+    public void setSecurityHeaders(List<SecurityHeaderCheck> securityHeaders) {
+        this.securityHeaders = securityHeaders;
     }
 
     public List<String> getRedirectChain() {
@@ -130,5 +203,12 @@ public class UrlIntelligence {
             String port,
             String path,
             String query) {
+    }
+
+    public record SecurityHeaderCheck(
+            String header,
+            boolean present,
+            String value,
+            String purpose) {
     }
 }

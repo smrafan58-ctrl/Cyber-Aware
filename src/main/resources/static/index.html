@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CyberAware — URL Security &amp; Threat Intelligence</title>
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/style.css?v=3.0">
 </head>
 <body>
 
@@ -48,7 +48,7 @@
     <section class="hero-section no-print">
         <div class="hero-copy">
             <h1>URL Threat &amp; Infrastructure Inspection</h1>
-            <p>Analyze web destinations against blacklist feeds, live DNS and TLS certificates, and structural phishing indicators.</p>
+            <p>Inspect web destinations for blacklist matches, DNS and TLS security posture, HTTP security headers, and structural phishing indicators.</p>
         </div>
 
         <form id="url-scan-form" class="search-form" novalidate>
@@ -80,7 +80,7 @@
                     <span id="pf-status">Supports http:// and https:// destinations</span>
                 </div>
                 <div id="scan-pipeline" class="pipeline-inline hidden">
-                    Running syntax check, blacklist lookup, and live DNS/TLS probe&hellip;
+                    Running syntax check, blacklist lookup, DNS/TLS inspection, and security headers audit&hellip;
                 </div>
             </div>
         </form>
@@ -111,9 +111,9 @@
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                     <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                 </svg>
-                <h2>DNS &amp; TLS Verification</h2>
+                <h2>DNS, TLS &amp; Headers Audit</h2>
             </div>
-            <p>Performs SSRF-protected DNS resolution, inspects live X.509 certificate issuers and expiry, and traces HTTP redirects.</p>
+            <p>Performs SSRF-protected DNS resolution, inspects X.509 certificates and TLS cipher suites, and audits HSTS, CSP, and anti-clickjacking headers.</p>
         </div>
 
         <div class="overview-card">
@@ -123,11 +123,11 @@
                 </svg>
                 <h2>Structural Forensics</h2>
             </div>
-            <p>Identifies lookalike brand domains, credential-spoofing authorities, punycode, high entropy, and executable downloads.</p>
+            <p>Identifies lookalike brand domains, credential-spoofing authorities, punycode or Unicode homographs, high entropy, and executable payloads.</p>
         </div>
     </section>
 
-    <!-- Security Assessment Report (After Scan) -->
+    <!-- Executive Security Assessment Report (After Scan) -->
     <section id="result-content" class="report-shell hidden">
         <div class="print-letterhead">
             <strong>CyberAware URL Intelligence</strong> &mdash; Security Assessment Report
@@ -143,123 +143,226 @@
                     </svg>
                     <div class="ring-center">
                         <span id="gauge-score" class="ring-score">0</span>
-                        <span class="ring-label">SCORE</span>
+                        <span class="ring-label">RISK</span>
                     </div>
                 </div>
 
                 <div class="verdict-info">
                     <div class="verdict-tags">
+                        <span id="security-grade-badge" class="grade-pill grade-a">Grade A</span>
                         <span id="risk-level-badge" class="tag tag-low">Low Risk</span>
                         <span id="threat-category-badge" class="tag tag-neutral">Safe</span>
                         <span id="blacklist-status-badge" class="tag tag-safe">Local DB Checked</span>
                     </div>
                     <h2 id="verdict-headline" class="verdict-title">Destination Verified</h2>
                     <p id="verdict-meta" class="verdict-subtitle"></p>
+                    <div class="defang-row">
+                        <span class="defang-label">Defanged:</span>
+                        <code id="defanged-url-text" class="defang-code"></code>
+                        <button type="button" id="copy-defanged-btn" class="mini-link-btn no-print">Copy Defanged</button>
+                    </div>
                 </div>
             </div>
 
             <div class="segmented-actions no-print" role="group" aria-label="Report Actions">
-                <button type="button" id="toggle-json-btn" class="seg-btn">View JSON</button>
-                <button type="button" id="copy-json-btn" class="seg-btn">Copy</button>
-                <button type="button" id="download-json-btn" class="seg-btn">Download</button>
+                <button type="button" id="copy-json-btn" class="seg-btn">Copy JSON</button>
+                <button type="button" id="download-json-btn" class="seg-btn">JSON</button>
+                <button type="button" id="download-csv-btn" class="seg-btn">CSV</button>
                 <button type="button" id="print-report-btn" class="seg-btn">Print</button>
             </div>
         </div>
 
-        <!-- Risk Spectrum & Advisory Strip -->
-        <div class="report-band">
-            <div class="spectrum-wrap">
-                <div class="spectrum-head">
-                    <span class="section-label">Risk Severity Index</span>
-                    <span id="rule-count-pill" class="mono muted small-text">0 indicators</span>
+        <!-- Report Section Navigation -->
+        <div class="report-subnav no-print" role="tablist" aria-label="Report Sections">
+            <button type="button" class="subnav-btn active" role="tab" aria-selected="true" data-view="overview">Overview</button>
+            <button type="button" class="subnav-btn" role="tab" aria-selected="false" data-view="infra">DNS &amp; TLS Security</button>
+            <button type="button" class="subnav-btn" role="tab" aria-selected="false" data-view="findings">
+                Policy Findings <span id="findings-count-badge" class="subnav-count">0</span>
+            </button>
+            <button type="button" class="subnav-btn" role="tab" aria-selected="false" data-view="json">Audit JSON</button>
+        </div>
+
+        <!-- VIEW 1: OVERVIEW -->
+        <div id="view-overview" class="report-view active">
+            <div class="report-band">
+                <div class="breakdown-wrap">
+                    <div class="spectrum-head">
+                        <span class="section-label">Risk Composition</span>
+                        <span id="rule-count-pill" class="mono muted small-text">0 indicators</span>
+                    </div>
+                    <div class="spectrum-track">
+                        <div class="spectrum-seg seg-low"></div>
+                        <div class="spectrum-seg seg-med"></div>
+                        <div class="spectrum-seg seg-high"></div>
+                        <div id="spectrum-marker" class="spectrum-marker" style="left: 0%;"></div>
+                    </div>
+                    <div class="subscore-bars">
+                        <div class="subscore-row">
+                            <span>Blacklist</span>
+                            <div class="subscore-track"><div id="bar-blacklist" class="subscore-fill fill-danger" style="width: 0%;"></div></div>
+                            <span id="pts-blacklist" class="mono small-text">0</span>
+                        </div>
+                        <div class="subscore-row">
+                            <span>Infrastructure</span>
+                            <div class="subscore-track"><div id="bar-infra" class="subscore-fill fill-warn" style="width: 0%;"></div></div>
+                            <span id="pts-infra" class="mono small-text">0</span>
+                        </div>
+                        <div class="subscore-row">
+                            <span>Heuristics</span>
+                            <div class="subscore-track"><div id="bar-heuristics" class="subscore-fill fill-accent" style="width: 0%;"></div></div>
+                            <span id="pts-heuristics" class="mono small-text">0</span>
+                        </div>
+                    </div>
                 </div>
-                <div class="spectrum-track">
-                    <div class="spectrum-seg seg-low"></div>
-                    <div class="spectrum-seg seg-med"></div>
-                    <div class="spectrum-seg seg-high"></div>
-                    <div id="spectrum-marker" class="spectrum-marker" style="left: 0%;"></div>
-                </div>
-                <div class="spectrum-scale">
-                    <span>0 Safe</span>
-                    <span>30</span>
-                    <span>65</span>
-                    <span>100 Critical</span>
+
+                <div id="recommendation-box" class="advisory-panel">
+                    <span class="section-label">Recommended Action</span>
+                    <p id="recommendation-text"></p>
                 </div>
             </div>
 
-            <div id="recommendation-box" class="advisory-panel">
-                <span class="section-label">Recommended Action</span>
-                <p id="recommendation-text"></p>
+            <div class="telemetry-strip">
+                <div class="telemetry-item">
+                    <span class="telemetry-key">Blacklist Verification</span>
+                    <span id="blacklist-detail" class="telemetry-val">—</span>
+                </div>
+                <div class="telemetry-item">
+                    <span class="telemetry-key">DNS Resolution</span>
+                    <span id="tel-dns" class="telemetry-val">—</span>
+                </div>
+                <div class="telemetry-item">
+                    <span class="telemetry-key">X.509 TLS Certificate</span>
+                    <span id="tel-tls" class="telemetry-val">—</span>
+                </div>
+                <div class="telemetry-item">
+                    <span class="telemetry-key">Entropy &amp; HTTP</span>
+                    <span id="tel-entropy-http" class="telemetry-val">—</span>
+                </div>
+            </div>
+
+            <div class="report-panel">
+                <div class="panel-header">
+                    <span class="section-label">URL Decomposition</span>
+                    <code id="inspected-url" class="canonical-url"></code>
+                </div>
+                <div id="anatomy-tokens" class="anatomy-row"></div>
             </div>
         </div>
 
-        <!-- Infrastructure & Verification Grid -->
-        <div class="telemetry-strip">
-            <div class="telemetry-item">
-                <span class="telemetry-key">Blacklist Verification</span>
-                <span id="blacklist-detail" class="telemetry-val">—</span>
+        <!-- VIEW 2: DNS & TLS SECURITY -->
+        <div id="view-infra" class="report-view">
+            <div class="infra-two-col">
+                <div class="infra-col">
+                    <span class="section-label">DNS &amp; Transport Details</span>
+                    <dl class="detail-dl">
+                        <div class="detail-row">
+                            <dt>Resolved IPv4 / IPv6</dt>
+                            <dd id="infra-ips" class="mono">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Reverse DNS (PTR)</dt>
+                            <dd id="infra-ptr" class="mono">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>HTTP Status &amp; Server</dt>
+                            <dd id="infra-server" class="mono">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Transport Protocol</dt>
+                            <dd id="summary-protocol">—</dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="infra-col">
+                    <span class="section-label">X.509 Certificate &amp; Cipher</span>
+                    <dl class="detail-dl">
+                        <div class="detail-row">
+                            <dt>Certificate Status</dt>
+                            <dd id="infra-tls-status">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Issued By (CA)</dt>
+                            <dd id="infra-tls-issuer">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Subject CN / Org</dt>
+                            <dd id="infra-tls-subject">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Negotiated Cipher Suite</dt>
+                            <dd id="infra-tls-cipher" class="mono">—</dd>
+                        </div>
+                    </dl>
+                </div>
             </div>
-            <div class="telemetry-item">
-                <span class="telemetry-key">DNS Resolution</span>
-                <span id="tel-dns" class="telemetry-val">—</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-key">X.509 TLS Certificate</span>
-                <span id="tel-tls" class="telemetry-val">—</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-key">Domain Entropy &amp; HTTP</span>
-                <span id="tel-entropy-http" class="telemetry-val">—</span>
+
+            <div class="report-panel">
+                <div class="panel-header">
+                    <span class="section-label">HTTP Security Headers Audit</span>
+                    <span id="headers-summary-text" class="muted small-text">—</span>
+                </div>
+                <div id="headers-empty-state" class="muted small-text hidden">
+                    Security headers could not be inspected (host unresolved, SSRF-guarded, or live probe skipped).
+                </div>
+                <div id="headers-table-wrap" class="table-wrap hidden">
+                    <table class="findings-table">
+                        <thead>
+                            <tr>
+                                <th>Header</th>
+                                <th>Status</th>
+                                <th>Observed Value</th>
+                                <th>Protection Purpose</th>
+                            </tr>
+                        </thead>
+                        <tbody id="headers-table-body"></tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
-        <!-- URL Decomposition Section -->
-        <div class="report-panel">
-            <div class="panel-header">
-                <span class="section-label">URL Decomposition</span>
-                <code id="inspected-url" class="canonical-url"></code>
-            </div>
-            <div id="anatomy-tokens" class="anatomy-row"></div>
-        </div>
-
-        <!-- Redirect Trace (Conditional) -->
-        <div id="redirect-section" class="report-panel hidden">
-            <span class="section-label">Redirect Trace</span>
-            <div id="redirect-chain" class="redirect-list"></div>
-        </div>
-
-        <!-- Detection Findings Table -->
-        <div class="report-panel table-panel">
-            <div class="panel-header">
-                <span class="section-label">Detection Findings</span>
-                <span id="summary-protocol" class="muted small-text">—</span>
+        <!-- VIEW 3: POLICY FINDINGS -->
+        <div id="view-findings" class="report-view">
+            <div id="redirect-section" class="report-panel hidden">
+                <span class="section-label">HTTP Redirect Trace</span>
+                <div id="redirect-chain" class="redirect-list"></div>
             </div>
 
-            <div id="findings-safe-state" class="safe-notice hidden">
-                No phishing, malware, or blacklist policy violations were detected for this URL.
-            </div>
+            <div class="report-panel">
+                <div class="panel-header">
+                    <span class="section-label">Detection Findings</span>
+                    <span id="findings-summary-label" class="muted small-text">—</span>
+                </div>
 
-            <div id="findings-table-wrap" class="table-wrap hidden">
-                <table class="findings-table">
-                    <thead>
-                        <tr>
-                            <th>Weight</th>
-                            <th>Rule</th>
-                            <th>Category</th>
-                            <th>Technical Finding</th>
-                        </tr>
-                    </thead>
-                    <tbody id="rule-hits-body"></tbody>
-                </table>
+                <div id="findings-safe-state" class="safe-notice hidden">
+                    No phishing, malware, or blacklist policy violations were detected for this URL.
+                </div>
+
+                <div id="findings-table-wrap" class="table-wrap hidden">
+                    <table class="findings-table">
+                        <thead>
+                            <tr>
+                                <th>Weight</th>
+                                <th>Rule</th>
+                                <th>Category</th>
+                                <th>Technical Finding</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rule-hits-body"></tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
-        <!-- Collapsible JSON Drawer -->
-        <div id="json-preview-box" class="json-drawer hidden no-print">
-            <div class="json-drawer-bar">
-                <span>JSON Audit Output</span>
+        <!-- VIEW 4: AUDIT JSON -->
+        <div id="view-json" class="report-view no-print">
+            <div class="json-drawer">
+                <div class="json-drawer-bar">
+                    <span>Structured JSON Audit Payload</span>
+                    <button type="button" id="copy-json-inline-btn" class="mini-link-btn">Copy Payload</button>
+                </div>
+                <pre id="json-preview-code" class="json-drawer-code"></pre>
             </div>
-            <pre id="json-preview-code" class="json-drawer-code"></pre>
         </div>
     </section>
 
@@ -272,6 +375,6 @@
     </div>
 </footer>
 
-<script src="/app.js"></script>
+<script src="/app.js?v=3.0"></script>
 </body>
 </html>

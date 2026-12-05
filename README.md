@@ -15,9 +15,10 @@ A focused, production-ready **Java 17+ / Spring Boot 3** web application that sc
   - Cross-checks the `blacklisted_urls` database table (seeded on startup with 5 sample malicious/phishing domains).
   - Gracefully falls back to local URL heuristics + database blacklist if the API key is missing or external requests fail.
 - **Live Infrastructure & Threat Intelligence (`UrlIntelligenceService`)**
-  - SSRF-protected DNS resolution (`InetAddress`), live HTTPS TLS certificate issuer/expiry verification, safe redirect-hop tracing (up to 3 hops), Shannon domain entropy scoring, and segmented URL Anatomy decomposition.
-- **Threat Console Dashboard (`src/main/resources/static/`)**
-  - Two-column cyber threat console with an executive KPI telemetry banner (`GET /api/stats`), live pre-flight URL inspector, animated SVG Risk Score gauge, Threat Spectrum bar, color-coded URL Anatomy visualizer, live DNS/TLS telemetry cards, rule-by-rule point cards, clickable recent scans (`GET /api/recent-urls`), and **View JSON** / **Copy JSON Report** / **Download `.json`** / **Print & PDF** export.
+  - SSRF-protected multi-record DNS & reverse-DNS PTR resolution, live HTTPS X.509 certificate & TLS cipher suite inspection, HTTP Security Headers audit (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy), safe redirect-hop tracing, Shannon entropy scoring, and segmented URL Anatomy decomposition.
+- **Enterprise URL Intelligence Console (`src/main/resources/static/`)**
+  - Minimalist executive interface with Light/Dark theme toggle, header telemetry (`GET /api/stats`), unified URL search capsule, live pre-flight validation, and clickable recent inspections (`GET /api/recent-urls`).
+  - Multi-view Security Assessment Report (**Overview**, **DNS & TLS Security**, **Policy Findings**, **Audit JSON**) featuring Security Grade (`A+`–`F`), sub-score composition bars, cybersecurity defanged URL copy (`hxxp://...[.]...`), CSV & JSON downloads, and multi-section Print/PDF audit layout.
 
 ---
 

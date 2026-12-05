@@ -39,6 +39,8 @@ class RiskAnalysisServiceTest {
 
         assertThat(result.getRiskScore()).isEqualTo(0);
         assertThat(result.getRiskLevel()).isEqualTo("LOW");
+        assertThat(result.getSecurityGrade()).isEqualTo("A");
+        assertThat(result.getDefangedUrl()).isEqualTo("hxxps://www.wikipedia[.]org");
         assertThat(result.getThreatCategory()).isEqualTo("Safe");
         assertThat(result.getDomain()).isEqualTo("wikipedia.org");
         assertThat(result.isHttps()).isTrue();
@@ -115,6 +117,18 @@ class RiskAnalysisServiceTest {
         assertThat(dgaResult.getIntelligence().getDomainEntropy()).isGreaterThanOrEqualTo(3.85);
         assertThat(dgaResult.getRuleHits()).extracting(ScanResult.RuleHit::rule)
                 .contains("Algorithmic Domain Entropy");
+    }
+
+    @Test
+    void defangAndScoreBreakdownShouldPopulateAccurately() {
+        ScanResult result = riskAnalysisService.analyzeUrl("http://192.168.1.45/downloads/update-app.apk");
+
+        assertThat(result.getDefangedUrl()).isEqualTo("hxxp://192[.]168[.]1[.]45/downloads/update-app.apk");
+        assertThat(result.getSecurityGrade()).isEqualTo("F");
+        assertThat(result.getScoreBreakdown()).isNotNull();
+        assertThat(result.getScoreBreakdown().blacklistPoints()).isEqualTo(0);
+        assertThat(result.getScoreBreakdown().infrastructurePoints()).isEqualTo(15);
+        assertThat(result.getScoreBreakdown().heuristicPoints()).isEqualTo(75);
     }
 
     @Test

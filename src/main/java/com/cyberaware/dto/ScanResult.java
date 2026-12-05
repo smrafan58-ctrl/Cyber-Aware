@@ -5,13 +5,14 @@ import java.util.List;
 
 /**
  * Response payload returned by POST /api/scan containing the URL risk score,
- * URL structural telemetry, live DNS/TLS intelligence, cloud blacklist status,
- * and triggered rules.
+ * security grade, defanged URL, score breakdown, live DNS/TLS/headers
+ * intelligence, cloud blacklist status, and triggered rules.
  */
 public class ScanResult {
 
     private Long scanId;
     private String analyzedUrl;
+    private String defangedUrl;
     private String domain;
     private String scheme;
     private boolean https;
@@ -19,9 +20,11 @@ public class ScanResult {
     private int subdomainCount;
     private int riskScore;
     private String riskLevel;
+    private String securityGrade;
     private String threatCategory;
     private String blacklistStatus;
     private String blacklistDetail;
+    private ScoreBreakdown scoreBreakdown;
     private List<String> reasons;
     private List<RuleHit> ruleHits;
     private UrlIntelligence intelligence;
@@ -34,6 +37,7 @@ public class ScanResult {
     public ScanResult(
             Long scanId,
             String analyzedUrl,
+            String defangedUrl,
             String domain,
             String scheme,
             boolean https,
@@ -41,9 +45,11 @@ public class ScanResult {
             int subdomainCount,
             int riskScore,
             String riskLevel,
+            String securityGrade,
             String threatCategory,
             String blacklistStatus,
             String blacklistDetail,
+            ScoreBreakdown scoreBreakdown,
             List<String> reasons,
             List<RuleHit> ruleHits,
             UrlIntelligence intelligence,
@@ -51,6 +57,7 @@ public class ScanResult {
             LocalDateTime scannedAt) {
         this.scanId = scanId;
         this.analyzedUrl = analyzedUrl;
+        this.defangedUrl = defangedUrl;
         this.domain = domain;
         this.scheme = scheme;
         this.https = https;
@@ -58,9 +65,11 @@ public class ScanResult {
         this.subdomainCount = subdomainCount;
         this.riskScore = riskScore;
         this.riskLevel = riskLevel;
+        this.securityGrade = securityGrade;
         this.threatCategory = threatCategory;
         this.blacklistStatus = blacklistStatus;
         this.blacklistDetail = blacklistDetail;
+        this.scoreBreakdown = scoreBreakdown;
         this.reasons = reasons;
         this.ruleHits = ruleHits;
         this.intelligence = intelligence;
@@ -82,6 +91,14 @@ public class ScanResult {
 
     public void setAnalyzedUrl(String analyzedUrl) {
         this.analyzedUrl = analyzedUrl;
+    }
+
+    public String getDefangedUrl() {
+        return defangedUrl;
+    }
+
+    public void setDefangedUrl(String defangedUrl) {
+        this.defangedUrl = defangedUrl;
     }
 
     public String getDomain() {
@@ -140,6 +157,14 @@ public class ScanResult {
         this.riskLevel = riskLevel;
     }
 
+    public String getSecurityGrade() {
+        return securityGrade;
+    }
+
+    public void setSecurityGrade(String securityGrade) {
+        this.securityGrade = securityGrade;
+    }
+
     public String getThreatCategory() {
         return threatCategory;
     }
@@ -162,6 +187,14 @@ public class ScanResult {
 
     public void setBlacklistDetail(String blacklistDetail) {
         this.blacklistDetail = blacklistDetail;
+    }
+
+    public ScoreBreakdown getScoreBreakdown() {
+        return scoreBreakdown;
+    }
+
+    public void setScoreBreakdown(ScoreBreakdown scoreBreakdown) {
+        this.scoreBreakdown = scoreBreakdown;
     }
 
     public List<String> getReasons() {
@@ -205,5 +238,8 @@ public class ScanResult {
     }
 
     public record RuleHit(String rule, int points, String category, String detail) {
+    }
+
+    public record ScoreBreakdown(int blacklistPoints, int infrastructurePoints, int heuristicPoints) {
     }
 }

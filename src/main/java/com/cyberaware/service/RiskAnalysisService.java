@@ -158,6 +158,9 @@ public class RiskAnalysisService {
         int phishingScore = 0;
         int malwareScore = 0;
         int unwantedScore = 0;
+        int blacklistPoints = 0;
+        int infrastructurePoints = 0;
+        int heuristicPoints = 0;
         List<String> reasons = new ArrayList<>();
         List<ScanResult.RuleHit> ruleHits = new ArrayList<>();
 
@@ -167,6 +170,7 @@ public class RiskAnalysisService {
         // 1. Cloud Blacklist Match (+80)
         if (blacklistResult.isMatched()) {
             rawScore += 80;
+            blacklistPoints += 80;
             reasons.addAll(blacklistResult.getMatchReasons());
             String primaryBlacklistCat = blacklistResult.getMatchedCategories().isEmpty()
                     ? CATEGORY_PHISHING
@@ -192,6 +196,7 @@ public class RiskAnalysisService {
         if (isExecutablePayload) {
             rawScore += 40;
             malwareScore += 40;
+            heuristicPoints += 40;
             String detail = "URL points directly to an installable/executable payload (.apk / executable).";
             reasons.add("Malicious File Link (+40): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Malicious File Link", 40, CATEGORY_MALWARE, detail));
@@ -200,6 +205,7 @@ public class RiskAnalysisService {
         // 3. Raw IP Address Host (+35)
         if (VALID_IPV4_PATTERN.matcher(validated.host).matches()) {
             rawScore += 35;
+            heuristicPoints += 35;
             String cat = isExecutablePayload ? CATEGORY_MALWARE : CATEGORY_PHISHING;
             if (isExecutablePayload) {
                 malwareScore += 35;
@@ -215,6 +221,7 @@ public class RiskAnalysisService {
         if (isLookalikeBrandDomain(validated.host)) {
             rawScore += 30;
             phishingScore += 30;
+            heuristicPoints += 30;
             String detail = "Domain '" + validated.host + "' mimics a trusted bank, government, or well-known service.";
             reasons.add("Lookalike Brand/KYC Domain (+30): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Lookalike Brand Domain", 30, CATEGORY_PHISHING, detail));
@@ -224,7 +231,8 @@ public class RiskAnalysisService {
         if (hasDeceptiveStructure(validated.normalizedUrl, validated.host, hyphenCount, subdomainCount)) {
             rawScore += 25;
             phishingScore += 25;
-            String detail = "Contains '@' credential obfuscation, punycode ('xn--'), or excessive hyphens/subdomains.";
+            heuristicPoints += 25;
+            String detail = "Contains '@' credential obfuscation, punycode/non-ASCII homograph, or excessive hyphens/subdomains.";
             reasons.add("Deceptive URL Structure (+25): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Deceptive URL Structure", 25, CATEGORY_PHISHING, detail));
         }
@@ -233,6 +241,7 @@ public class RiskAnalysisService {
         if (URL_SHORTENERS.contains(validated.host)) {
             rawScore += 20;
             phishingScore += 20;
+            heuristicPoints += 20;
             String detail = "Uses '" + validated.host + "' to mask the real destination URL.";
             reasons.add("Obfuscated URL Shortener (+20): " + detail);
             ruleHits.add(new ScanResult.RuleHit("URL Shortener", 20, CATEGORY_PHISHING, detail));
@@ -242,6 +251,7 @@ public class RiskAnalysisService {
         String matchedTld = findSuspiciousTld(validated.host);
         if (matchedTld != null && !isTrustedOfficialDomain(validated.host)) {
             rawScore += 15;
+            heuristicPoints += 15;
             String cat = isExecutablePayload ? CATEGORY_MALWARE : CATEGORY_PHISHING;
             if (isExecutablePayload) {
                 malwareScore += 15;
@@ -256,6 +266,7 @@ public class RiskAnalysisService {
         // 8. Unencrypted http:// with Sensitive Keywords (+15)
         if (validated.explicitHttp && containsAnyKeyword(validated.normalizedUrl.toLowerCase(Locale.ROOT), SENSITIVE_URL_KEYWORDS)) {
             rawScore += 15;
+            infrastructurePoints += 15;
             String cat = isExecutablePayload ? CATEGORY_MALWARE : CATEGORY_PHISHING;
             if (isExecutablePayload) {
                 malwareScore += 15;
@@ -271,6 +282,7 @@ public class RiskAnalysisService {
         if (hasSuspiciousQueryObfuscation(validated.normalizedUrl)) {
             rawScore += 15;
             phishingScore += 15;
+            heuristicPoints += 15;
             String detail = "Contains open-redirect query parameters or heavy percent-encoding used to disguise destination links.";
             reasons.add("Query / Redirect Obfuscation (+15): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Query Obfuscation", 15, CATEGORY_PHISHING, detail));
@@ -280,21 +292,38 @@ public class RiskAnalysisService {
         if (isAlgorithmicDgaDomain(validated.host, intelligence)) {
             rawScore += 15;
             phishingScore += 15;
+            heuristicPoints += 15;
             String detail = "Primary domain label exhibits high alphanumeric randomness (entropy "
                     + intelligence.getDomainEntropy() + "), typical of auto-generated phishing domains.";
             reasons.add("High-Entropy Algorithmic Domain (+15): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Algorithmic Domain Entropy", 15, CATEGORY_PHISHING, detail));
         }
 
+        // 11. Live Untrusted / Self-Signed / Expired TLS Certificate (+15)
+        if (intelligence != null && intelligence.isTlsChecked() && !intelligence.isTlsValid()
+                && (intelligence.isTlsSelfSigned()
+                || (intelligence.getTlsDaysRemaining() != null && intelligence.getTlsDaysRemaining() < 0))) {
+            rawScore += 15;
+            phishingScore += 15;
+            infrastructurePoints += 15;
+            String detail = "HTTPS server presented an expired or self-signed TLS certificate ("
+                    + intelligence.getTlsStatus() + ").";
+            reasons.add("Untrusted TLS Certificate (+15): " + detail);
+            ruleHits.add(new ScanResult.RuleHit("Untrusted TLS Certificate", 15, CATEGORY_PHISHING, detail));
+        }
+
         int finalScore = Math.min(100, rawScore);
         String riskLevel = determineRiskLevel(finalScore);
+        String securityGrade = determineSecurityGrade(finalScore, intelligence);
         String threatCategory = determinePrimaryCategory(
                 finalScore, blacklistResult.isMatched(), phishingScore, malwareScore, unwantedScore);
         String recommendation = buildRecommendation(threatCategory, riskLevel);
+        String defangedUrl = defangUrl(validated.normalizedUrl, validated.host);
 
         return new ScanResult(
                 null,
                 validated.normalizedUrl,
+                defangedUrl,
                 validated.host,
                 validated.explicitHttp ? "http" : "https",
                 !validated.explicitHttp,
@@ -302,9 +331,11 @@ public class RiskAnalysisService {
                 subdomainCount,
                 finalScore,
                 riskLevel,
+                securityGrade,
                 threatCategory,
                 blacklistResult.getStatus(),
                 blacklistResult.getDetail(),
+                new ScanResult.ScoreBreakdown(blacklistPoints, infrastructurePoints, heuristicPoints),
                 reasons,
                 ruleHits,
                 intelligence,
@@ -383,7 +414,7 @@ public class RiskAnalysisService {
             // Checked via regex above
         }
 
-        if (host.contains("xn--")) {
+        if (host.contains("xn--") || !host.chars().allMatch(c -> c < 128)) {
             return true;
         }
 
@@ -493,6 +524,51 @@ public class RiskAnalysisService {
             return "MEDIUM";
         }
         return "HIGH";
+    }
+
+    private String determineSecurityGrade(int score, UrlIntelligence intelligence) {
+        if (score == 0) {
+            if (intelligence != null && intelligence.isTlsChecked() && intelligence.isTlsValid()
+                    && intelligence.getSecurityHeaders() != null) {
+                long presentCount = intelligence.getSecurityHeaders().stream()
+                        .filter(UrlIntelligence.SecurityHeaderCheck::present)
+                        .count();
+                if (presentCount >= 3) {
+                    return "A+";
+                }
+            }
+            return "A";
+        }
+        if (score <= 30) {
+            return "B";
+        }
+        if (score <= 50) {
+            return "C";
+        }
+        if (score <= 65) {
+            return "D";
+        }
+        return "F";
+    }
+
+    /**
+     * Converts a URL into cybersecurity-standard defanged notation (hxxp://...[.]...)
+     * so shared audit reports cannot accidentally auto-link malicious targets.
+     */
+    public String defangUrl(String normalizedUrl, String host) {
+        if (normalizedUrl == null || normalizedUrl.isBlank()) {
+            return "";
+        }
+        String result = normalizedUrl
+                .replaceFirst("(?i)^https://", "hxxps://")
+                .replaceFirst("(?i)^http://", "hxxp://");
+        if (host != null && !host.isBlank()) {
+            String defangedHost = host.replace(".", "[.]");
+            result = Pattern.compile(Pattern.quote(host), Pattern.CASE_INSENSITIVE)
+                    .matcher(result)
+                    .replaceFirst(Matcher.quoteReplacement(defangedHost));
+        }
+        return result;
     }
 
     private String determinePrimaryCategory(

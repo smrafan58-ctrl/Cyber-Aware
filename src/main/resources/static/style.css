@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CyberAware — Refined Enterprise SaaS Design System
+   CyberAware — Enterprise Security Intelligence Console Styles
    ========================================================================== */
 :root,
 [data-theme="light"] {
@@ -119,7 +119,7 @@ body {
     font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
 }
 
-/* ---------------- Slim Corporate Navigation Bar ---------------- */
+/* ---------------- Header ---------------- */
 .site-header {
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border);
@@ -229,7 +229,7 @@ body {
 /* ---------------- Main Shell & Hero ---------------- */
 .main-shell {
     flex: 1;
-    padding-top: 40px;
+    padding-top: 38px;
     padding-bottom: 56px;
     display: flex;
     flex-direction: column;
@@ -257,7 +257,6 @@ body {
     color: var(--text-muted);
 }
 
-/* Unified Search Box */
 .search-box {
     display: flex;
     align-items: center;
@@ -431,7 +430,7 @@ body {
     border-bottom-color: var(--accent);
 }
 
-/* ---------------- Overview Grid (Before First Scan) ---------------- */
+/* ---------------- Overview Grid ---------------- */
 .overview-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -493,7 +492,7 @@ body {
     border-bottom: 1px solid var(--border);
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     gap: 20px;
     flex-wrap: wrap;
 }
@@ -507,8 +506,8 @@ body {
 
 .score-ring-wrap {
     position: relative;
-    width: 88px;
-    height: 88px;
+    width: 90px;
+    height: 90px;
     flex-shrink: 0;
 }
 
@@ -544,7 +543,7 @@ body {
 }
 
 .ring-score {
-    font-size: 1.45rem;
+    font-size: 1.48rem;
     font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -563,7 +562,24 @@ body {
     flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 6px;
+    align-items: center;
 }
+
+.grade-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 5px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-family: "Cascadia Code", Consolas, monospace;
+    border: 1px solid transparent;
+}
+
+.grade-a { background: var(--safe-bg); color: var(--safe-fg); border-color: var(--safe-bd); }
+.grade-b { background: var(--accent-soft); color: var(--accent); border-color: rgba(37, 99, 235, 0.28); }
+.grade-cd { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-bd); }
+.grade-f { background: var(--danger-bg); color: var(--danger-fg); border-color: var(--danger-bd); }
 
 .tag {
     display: inline-flex;
@@ -616,6 +632,44 @@ body {
     color: var(--text-muted);
 }
 
+.defang-row {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+}
+
+.defang-label {
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.defang-code {
+    font-family: "Cascadia Code", Consolas, monospace;
+    background: var(--bg-subtle);
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    word-break: break-all;
+}
+
+.mini-link-btn {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+.mini-link-btn:hover {
+    text-decoration: underline;
+}
+
 /* Segmented Action Group */
 .segmented-actions {
     display: inline-flex;
@@ -637,21 +691,67 @@ body {
     transition: background 0.15s, color 0.15s;
 }
 
-.seg-btn:last-child {
-    border-right: none;
+.seg-btn:last-child { border-right: none; }
+.seg-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+/* Internal Report Sub-Navigation */
+.report-subnav {
+    display: flex;
+    gap: 4px;
+    padding: 0 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+    overflow-x: auto;
 }
 
-.seg-btn:hover {
-    background: var(--bg-subtle);
+.subnav-btn {
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 12px 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.subnav-btn:hover {
     color: var(--text-primary);
 }
 
-/* Risk Spectrum + Advisory Band */
+.subnav-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+
+.subnav-count {
+    font-size: 0.72rem;
+    font-family: "Cascadia Code", Consolas, monospace;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+}
+
+.report-view {
+    display: none;
+}
+
+.report-view.active {
+    display: block;
+}
+
+/* Overview View */
 .report-band {
     display: grid;
-    grid-template-columns: 1fr 1.35fr;
-    gap: 24px;
-    padding: 20px 28px;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 28px;
+    padding: 22px 28px;
     border-bottom: 1px solid var(--border);
     align-items: center;
 }
@@ -698,17 +798,45 @@ body {
     transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.spectrum-scale {
+.subscore-bars {
+    margin-top: 14px;
     display: flex;
-    justify-content: space-between;
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    font-family: "Cascadia Code", Consolas, monospace;
-    margin-top: 6px;
+    flex-direction: column;
+    gap: 7px;
 }
 
+.subscore-row {
+    display: grid;
+    grid-template-columns: 95px 1fr 34px;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.subscore-row span:last-child {
+    text-align: right;
+}
+
+.subscore-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+}
+
+.subscore-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.55s ease;
+}
+
+.fill-danger { background: #ef4444; }
+.fill-warn { background: #f59e0b; }
+.fill-accent { background: var(--accent); }
+
 .advisory-panel {
-    padding-left: 18px;
+    padding-left: 20px;
     border-left: 3px solid var(--border-strong);
 }
 
@@ -717,8 +845,8 @@ body {
 .advisory-panel.adv-low { border-left-color: var(--safe-fg); }
 
 .advisory-panel p {
-    margin: 4px 0 0;
-    font-size: 0.875rem;
+    margin: 5px 0 0;
+    font-size: 0.88rem;
     color: var(--text-secondary);
 }
 
@@ -737,9 +865,7 @@ body {
     gap: 4px;
 }
 
-.telemetry-item:last-child {
-    border-right: none;
-}
+.telemetry-item:last-child { border-right: none; }
 
 .telemetry-key {
     font-size: 0.72rem;
@@ -766,9 +892,7 @@ body {
     border-bottom: 1px solid var(--border);
 }
 
-.report-panel:last-child {
-    border-bottom: none;
-}
+.report-panel:last-child { border-bottom: none; }
 
 .panel-header {
     display: flex;
@@ -786,7 +910,6 @@ body {
     word-break: break-all;
 }
 
-/* Segmented URL Anatomy */
 .anatomy-row {
     display: flex;
     flex-wrap: wrap;
@@ -801,6 +924,7 @@ body {
     display: flex;
     flex-direction: column;
     gap: 1px;
+    cursor: help;
 }
 
 .anatomy-label {
@@ -825,7 +949,44 @@ body {
 .anatomy-part.tok-safe { background: var(--safe-bg); border-color: var(--safe-bd); }
 .anatomy-part.tok-safe .anatomy-val { color: var(--safe-fg); font-weight: 600; }
 
-/* Redirects */
+/* Infrastructure View */
+.infra-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--border);
+}
+
+.infra-col {
+    padding: 20px 28px;
+    border-right: 1px solid var(--border);
+}
+
+.infra-col:last-child { border-right: none; }
+
+.detail-dl {
+    margin: 12px 0 0;
+}
+
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.85rem;
+}
+
+.detail-row:last-child { border-bottom: none; padding-bottom: 0; }
+.detail-row dt { color: var(--text-muted); font-weight: 500; }
+.detail-row dd {
+    margin: 0;
+    text-align: right;
+    color: var(--text-primary);
+    font-weight: 600;
+    word-break: break-word;
+}
+
+/* Redirects & Findings Table */
 .redirect-list {
     margin-top: 8px;
     display: flex;
@@ -840,7 +1001,6 @@ body {
     word-break: break-all;
 }
 
-/* Findings Table */
 .safe-notice {
     padding: 13px 16px;
     border-radius: 8px;
@@ -860,7 +1020,7 @@ body {
 .findings-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.875rem;
+    font-size: 0.86rem;
     text-align: left;
 }
 
@@ -876,24 +1036,19 @@ body {
 }
 
 .findings-table td {
-    padding: 12px 14px;
+    padding: 11px 14px;
     border-bottom: 1px solid var(--border);
     vertical-align: top;
     color: var(--text-secondary);
 }
 
-.findings-table tbody tr:last-child td {
-    border-bottom: none;
-}
-
-.findings-table tbody tr:hover {
-    background: var(--bg-hover);
-}
+.findings-table tbody tr:last-child td { border-bottom: none; }
+.findings-table tbody tr:hover { background: var(--bg-hover); }
 
 .weight-badge {
     display: inline-block;
     font-family: "Cascadia Code", Consolas, monospace;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 700;
     padding: 2px 8px;
     border-radius: 5px;
@@ -917,13 +1072,15 @@ body {
 
 /* JSON Drawer */
 .json-drawer {
-    border-top: 1px solid var(--border);
     background: var(--bg-subtle);
 }
 
 .json-drawer-bar {
-    padding: 9px 28px;
+    padding: 11px 28px;
     border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -933,7 +1090,7 @@ body {
 
 .json-drawer-code {
     margin: 0;
-    padding: 16px 28px;
+    padding: 18px 28px;
     font-family: "Cascadia Code", Consolas, monospace;
     font-size: 0.8rem;
     line-height: 1.5;
@@ -961,7 +1118,8 @@ body {
 
 @media (max-width: 900px) {
     .overview-grid,
-    .report-band {
+    .report-band,
+    .infra-two-col {
         grid-template-columns: 1fr;
     }
     .advisory-panel {
@@ -970,47 +1128,32 @@ body {
         border-left: none;
         border-top: 1px solid var(--border);
     }
-    .telemetry-strip {
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .telemetry-item:nth-child(2) {
+    .infra-col {
         border-right: none;
-    }
-    .telemetry-item:nth-child(1),
-    .telemetry-item:nth-child(2) {
         border-bottom: 1px solid var(--border);
     }
+    .infra-col:last-child { border-bottom: none; }
+    .telemetry-strip { grid-template-columns: repeat(2, 1fr); }
+    .telemetry-item:nth-child(2) { border-right: none; }
+    .telemetry-item:nth-child(1),
+    .telemetry-item:nth-child(2) { border-bottom: 1px solid var(--border); }
 }
 
 @media (max-width: 640px) {
-    .header-metrics {
-        display: none;
-    }
-    .telemetry-strip {
-        grid-template-columns: 1fr;
-    }
-    .telemetry-item {
-        border-right: none;
-        border-bottom: 1px solid var(--border);
-    }
-    .telemetry-item:last-child {
-        border-bottom: none;
-    }
+    .header-metrics { display: none; }
+    .telemetry-strip { grid-template-columns: 1fr; }
+    .telemetry-item { border-right: none; border-bottom: 1px solid var(--border); }
+    .telemetry-item:last-child { border-bottom: none; }
 }
 
-/* Formal Print / PDF Layout */
+/* Complete Multi-Section Print / PDF Audit Layout */
 @media print {
     body {
         background: #ffffff !important;
         color: #0f172a !important;
     }
-    .no-print {
-        display: none !important;
-    }
-    .site-header {
-        position: static;
-        border-bottom: 2px solid #0f172a;
-    }
+    .no-print { display: none !important; }
+    .site-header { position: static; border-bottom: 2px solid #0f172a; }
     .print-letterhead {
         display: block;
         padding: 12px 28px;
@@ -1018,8 +1161,7 @@ body {
         font-size: 0.88rem;
         color: #334155;
     }
-    .report-shell {
-        box-shadow: none !important;
-        border-color: #cbd5e1 !important;
-    }
+    .report-shell { box-shadow: none !important; border-color: #cbd5e1 !important; }
+    .report-view { display: block !important; border-bottom: 1px solid #cbd5e1; }
+    #view-json { display: none !important; }
 }

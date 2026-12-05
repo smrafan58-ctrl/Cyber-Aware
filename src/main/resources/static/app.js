@@ -29,14 +29,24 @@
     const resultContent = document.getElementById("result-content");
     const gaugeProgress = document.getElementById("gauge-progress");
     const gaugeScore = document.getElementById("gauge-score");
+    const securityGradeBadge = document.getElementById("security-grade-badge");
     const riskLevelBadge = document.getElementById("risk-level-badge");
     const threatCategoryBadge = document.getElementById("threat-category-badge");
     const blacklistStatusBadge = document.getElementById("blacklist-status-badge");
     const verdictHeadline = document.getElementById("verdict-headline");
     const verdictMeta = document.getElementById("verdict-meta");
+    const defangedUrlText = document.getElementById("defanged-url-text");
+    const copyDefangedBtn = document.getElementById("copy-defanged-btn");
 
     const spectrumMarker = document.getElementById("spectrum-marker");
     const ruleCountPill = document.getElementById("rule-count-pill");
+    const barBlacklist = document.getElementById("bar-blacklist");
+    const barInfra = document.getElementById("bar-infra");
+    const barHeuristics = document.getElementById("bar-heuristics");
+    const ptsBlacklist = document.getElementById("pts-blacklist");
+    const ptsInfra = document.getElementById("pts-infra");
+    const ptsHeuristics = document.getElementById("pts-heuristics");
+
     const recommendationBox = document.getElementById("recommendation-box");
     const recommendationText = document.getElementById("recommendation-text");
 
@@ -47,20 +57,38 @@
 
     const anatomyTokens = document.getElementById("anatomy-tokens");
     const inspectedUrl = document.getElementById("inspected-url");
-    const summaryProtocol = document.getElementById("summary-protocol");
 
+    // View 2: DNS & TLS Security
+    const infraIps = document.getElementById("infra-ips");
+    const infraPtr = document.getElementById("infra-ptr");
+    const infraServer = document.getElementById("infra-server");
+    const summaryProtocol = document.getElementById("summary-protocol");
+    const infraTlsStatus = document.getElementById("infra-tls-status");
+    const infraTlsIssuer = document.getElementById("infra-tls-issuer");
+    const infraTlsSubject = document.getElementById("infra-tls-subject");
+    const infraTlsCipher = document.getElementById("infra-tls-cipher");
+    const headersSummaryText = document.getElementById("headers-summary-text");
+    const headersEmptyState = document.getElementById("headers-empty-state");
+    const headersTableWrap = document.getElementById("headers-table-wrap");
+    const headersTableBody = document.getElementById("headers-table-body");
+
+    // View 3: Findings & Redirects
     const redirectSection = document.getElementById("redirect-section");
     const redirectChain = document.getElementById("redirect-chain");
-
+    const findingsCountBadge = document.getElementById("findings-count-badge");
+    const findingsSummaryLabel = document.getElementById("findings-summary-label");
     const findingsSafeState = document.getElementById("findings-safe-state");
     const findingsTableWrap = document.getElementById("findings-table-wrap");
     const ruleHitsBody = document.getElementById("rule-hits-body");
 
-    const toggleJsonBtn = document.getElementById("toggle-json-btn");
+    // Export Actions & Subnav
+    const subnavButtons = document.querySelectorAll(".subnav-btn");
+    const reportViews = document.querySelectorAll(".report-view");
     const copyJsonBtn = document.getElementById("copy-json-btn");
+    const copyJsonInlineBtn = document.getElementById("copy-json-inline-btn");
     const downloadJsonBtn = document.getElementById("download-json-btn");
+    const downloadCsvBtn = document.getElementById("download-csv-btn");
     const printReportBtn = document.getElementById("print-report-btn");
-    const jsonPreviewBox = document.getElementById("json-preview-box");
     const jsonPreviewCode = document.getElementById("json-preview-code");
 
     let lastExportReport = null;
@@ -89,6 +117,24 @@
             themeIcon.innerHTML = "&#9790;";
             themeLabel.textContent = "Dark";
         }
+    }
+
+    // ---------------- Internal Report Sub-Navigation ----------------
+    subnavButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            activateReportView(btn.getAttribute("data-view"));
+        });
+    });
+
+    function activateReportView(viewName) {
+        subnavButtons.forEach((b) => {
+            const isTarget = b.getAttribute("data-view") === viewName;
+            b.classList.toggle("active", isTarget);
+            b.setAttribute("aria-selected", String(isTarget));
+        });
+        reportViews.forEach((v) => {
+            v.classList.toggle("active", v.id === `view-${viewName}`);
+        });
     }
 
     // ---------------- Live Single-Line URL Pre-flight ----------------
@@ -140,8 +186,6 @@
         updatePreflightPreview();
         hideError();
         lastExportReport = null;
-        jsonPreviewBox.classList.add("hidden");
-        toggleJsonBtn.textContent = "View JSON";
         resultContent.classList.add("hidden");
         resultPlaceholder.classList.remove("hidden");
         urlInput.focus();
@@ -152,40 +196,96 @@
         executeUrlScan(urlInput.value);
     });
 
-    toggleJsonBtn.addEventListener("click", () => {
-        if (!lastExportReport) return;
-        const isHidden = jsonPreviewBox.classList.toggle("hidden");
-        toggleJsonBtn.textContent = isHidden ? "View JSON" : "Hide JSON";
+    copyDefangedBtn.addEventListener("click", async () => {
+        if (!lastExportReport || !lastExportReport.defangedUrl) return;
+        const ok = await copyTextToClipboard(lastExportReport.defangedUrl);
+        copyDefangedBtn.textContent = ok ? "Copied" : "Failed";
+        setTimeout(() => {
+            copyDefangedBtn.textContent = "Copy Defanged";
+        }, 1500);
     });
 
     copyJsonBtn.addEventListener("click", async () => {
         if (!lastExportReport) return;
-        const jsonText = JSON.stringify(lastExportReport, null, 2);
-        const copied = await copyTextToClipboard(jsonText);
-        copyJsonBtn.textContent = copied ? "Copied" : "Failed";
+        const ok = await copyTextToClipboard(JSON.stringify(lastExportReport, null, 2));
+        copyJsonBtn.textContent = ok ? "Copied" : "Failed";
         setTimeout(() => {
-            copyJsonBtn.textContent = "Copy";
-        }, 1600);
+            copyJsonBtn.textContent = "Copy JSON";
+        }, 1500);
+    });
+
+    copyJsonInlineBtn.addEventListener("click", async () => {
+        if (!lastExportReport) return;
+        const ok = await copyTextToClipboard(JSON.stringify(lastExportReport, null, 2));
+        copyJsonInlineBtn.textContent = ok ? "Copied" : "Failed";
+        setTimeout(() => {
+            copyJsonInlineBtn.textContent = "Copy Payload";
+        }, 1500);
     });
 
     downloadJsonBtn.addEventListener("click", () => {
         if (!lastExportReport) return;
-        const blob = new Blob([JSON.stringify(lastExportReport, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        const safeDomain = (lastExportReport.domain || "url").replace(/[^a-zA-Z0-9.-]/g, "_");
-        a.href = url;
-        a.download = `cyberaware-report-${safeDomain}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadFile(
+            JSON.stringify(lastExportReport, null, 2),
+            `cyberaware-report-${safeFileToken(lastExportReport.domain)}.json`,
+            "application/json"
+        );
+    });
+
+    downloadCsvBtn.addEventListener("click", () => {
+        if (!lastExportReport) return;
+        const csv = buildCsvReport(lastExportReport);
+        downloadFile(
+            csv,
+            `cyberaware-report-${safeFileToken(lastExportReport.domain)}.csv`,
+            "text/csv;charset=utf-8"
+        );
     });
 
     printReportBtn.addEventListener("click", () => {
         if (!lastExportReport) return;
         window.print();
     });
+
+    function safeFileToken(value) {
+        return (value || "url").replace(/[^a-zA-Z0-9.-]/g, "_");
+    }
+
+    function downloadFile(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function buildCsvReport(r) {
+        const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const rows = [
+            ["ScanID", "URL", "DefangedURL", "Domain", "Protocol", "RiskScore", "RiskLevel", "SecurityGrade", "ThreatCategory", "BlacklistStatus", "DNS", "TLS", "Entropy", "RuleCount"],
+            [
+                r.scanId,
+                r.url,
+                r.defangedUrl,
+                r.domain,
+                r.protocol,
+                r.riskScore,
+                r.riskLevel,
+                r.securityGrade,
+                r.threatCategory,
+                r.blacklistStatus,
+                r.intelligence?.dnsStatus || "",
+                r.intelligence?.tlsStatus || "",
+                r.intelligence?.domainEntropy ?? "",
+                (r.triggeredRules || []).length
+            ]
+        ];
+        return rows.map((row) => row.map(esc).join(",")).join("\n");
+    }
 
     async function copyTextToClipboard(text) {
         if (navigator.clipboard && window.isSecureContext) {
@@ -216,13 +316,16 @@
         return {
             scanId: result.scanId,
             url: result.analyzedUrl,
+            defangedUrl: result.defangedUrl,
             domain: result.domain,
             protocol: result.https ? "HTTPS" : "HTTP",
             riskScore: result.riskScore,
             riskLevel: result.riskLevel,
+            securityGrade: result.securityGrade,
             threatCategory: result.threatCategory,
             blacklistStatus: result.blacklistStatus,
             blacklistDetail: result.blacklistDetail,
+            scoreBreakdown: result.scoreBreakdown || null,
             structure: {
                 hyphens: Number(result.hyphenCount) || 0,
                 subdomains: Number(result.subdomainCount) || 0
@@ -263,6 +366,7 @@
             lastExportReport = buildExportReport(data);
             jsonPreviewCode.textContent = JSON.stringify(lastExportReport, null, 2);
             renderResult(data);
+            activateReportView("overview");
             loadRecentUrls();
             loadStats();
         } catch (err) {
@@ -293,6 +397,20 @@
         spectrumMarker.style.left = `${score}%`;
         animateScoreNumber(gaugeScore, score, color);
 
+        // Security Grade badge
+        const grade = (result.securityGrade || "A").toUpperCase();
+        securityGradeBadge.textContent = `Grade ${grade}`;
+        securityGradeBadge.className = "grade-pill";
+        if (grade.startsWith("A")) {
+            securityGradeBadge.classList.add("grade-a");
+        } else if (grade === "B") {
+            securityGradeBadge.classList.add("grade-b");
+        } else if (grade === "C" || grade === "D") {
+            securityGradeBadge.classList.add("grade-cd");
+        } else {
+            securityGradeBadge.classList.add("grade-f");
+        }
+
         riskLevelBadge.className = "tag";
         recommendationBox.className = "advisory-panel";
         if (riskLevel === "HIGH") {
@@ -314,6 +432,7 @@
 
         const formattedTime = formatDateTime(result.scannedAt);
         verdictMeta.textContent = `${result.domain} · Assessment #${result.scanId ?? "—"} · ${formattedTime}`;
+        defangedUrlText.textContent = result.defangedUrl || result.analyzedUrl || "";
 
         threatCategoryBadge.textContent = result.threatCategory || "Safe";
 
@@ -332,6 +451,18 @@
             blacklistStatusBadge.classList.add("tag-fallback");
             blacklistStatusBadge.textContent = "Local Fallback";
         }
+
+        // Sub-score breakdown bars
+        const sb = result.scoreBreakdown || { blacklistPoints: 0, infrastructurePoints: 0, heuristicPoints: 0 };
+        const blPts = Number(sb.blacklistPoints) || 0;
+        const infPts = Number(sb.infrastructurePoints) || 0;
+        const heuPts = Number(sb.heuristicPoints) || 0;
+        ptsBlacklist.textContent = `+${blPts}`;
+        ptsInfra.textContent = `+${infPts}`;
+        ptsHeuristics.textContent = `+${heuPts}`;
+        barBlacklist.style.width = `${Math.min(100, blPts)}%`;
+        barInfra.style.width = `${Math.min(100, infPts)}%`;
+        barHeuristics.style.width = `${Math.min(100, heuPts)}%`;
 
         blacklistDetail.textContent = result.blacklistDetail || "Verified";
         summaryProtocol.textContent = result.https ? "HTTPS (Encrypted)" : "HTTP (Unencrypted)";
@@ -355,7 +486,23 @@
         telEntropyHttp.textContent = `${entropy} bits · ${httpStr}`;
         telEntropyHttp.className = `telemetry-val ${Number(entropy) >= 3.85 ? "tel-warn" : ""}`;
 
-        // Redirects
+        // View 2: DNS & TLS Security Details
+        const ips = Array.isArray(intel.resolvedIps) && intel.resolvedIps.length > 0
+                ? intel.resolvedIps.join(", ")
+                : intel.resolvedIp || "Unresolved";
+        infraIps.textContent = ips;
+        infraPtr.textContent = intel.reverseDns || "None / Not published";
+        const serverPart = intel.serverHeader ? ` (${intel.serverHeader})` : "";
+        infraServer.textContent = `${httpStr}${serverPart}`;
+
+        infraTlsStatus.textContent = intel.tlsStatus || "Not checked";
+        infraTlsIssuer.textContent = intel.tlsIssuer || "N/A";
+        infraTlsSubject.textContent = intel.tlsSubject || "N/A";
+        infraTlsCipher.textContent = intel.tlsCipherSuite || "N/A";
+
+        renderSecurityHeaders(intel.securityHeaders);
+
+        // View 3: Redirects & Findings Table
         const hops = Array.isArray(intel.redirectChain) ? intel.redirectChain : [];
         redirectChain.innerHTML = "";
         if (hops.length > 1) {
@@ -370,9 +517,10 @@
             redirectSection.classList.add("hidden");
         }
 
-        // Findings Table
         const ruleHits = Array.isArray(result.ruleHits) ? result.ruleHits : [];
         ruleCountPill.textContent = `${ruleHits.length} indicator${ruleHits.length === 1 ? "" : "s"}`;
+        findingsCountBadge.textContent = String(ruleHits.length);
+        findingsSummaryLabel.textContent = `${ruleHits.length} policy rule${ruleHits.length === 1 ? "" : "s"} triggered`;
         ruleHitsBody.innerHTML = "";
 
         if (ruleHits.length === 0) {
@@ -410,6 +558,48 @@
         }
     }
 
+    function renderSecurityHeaders(headers) {
+        headersTableBody.innerHTML = "";
+        if (!Array.isArray(headers) || headers.length === 0) {
+            headersSummaryText.textContent = "Not available";
+            headersEmptyState.classList.remove("hidden");
+            headersTableWrap.classList.add("hidden");
+            return;
+        }
+
+        const presentCount = headers.filter((h) => h.present).length;
+        headersSummaryText.textContent = `${presentCount} of ${headers.length} recommended security headers present`;
+        headersEmptyState.classList.add("hidden");
+        headersTableWrap.classList.remove("hidden");
+
+        headers.forEach((h) => {
+            const tr = document.createElement("tr");
+
+            const tdName = document.createElement("td");
+            tdName.className = "rule-name-cell mono";
+            tdName.textContent = h.header;
+
+            const tdStatus = document.createElement("td");
+            const tag = document.createElement("span");
+            tag.className = `tag ${h.present ? "tag-safe" : "tag-fallback"}`;
+            tag.textContent = h.present ? "Present" : "Missing";
+            tdStatus.appendChild(tag);
+
+            const tdVal = document.createElement("td");
+            tdVal.className = "mono small-text";
+            tdVal.textContent = h.value || "Missing";
+
+            const tdPurpose = document.createElement("td");
+            tdPurpose.textContent = h.purpose;
+
+            tr.appendChild(tdName);
+            tr.appendChild(tdStatus);
+            tr.appendChild(tdVal);
+            tr.appendChild(tdPurpose);
+            headersTableBody.appendChild(tr);
+        });
+    }
+
     function renderAnatomyTokens(anatomy, result) {
         anatomyTokens.innerHTML = "";
         const a = anatomy || {
@@ -422,26 +612,44 @@
             query: ""
         };
 
-        addAnatomyChip("Scheme", `${a.scheme}://`, a.scheme === "https" ? "tok-safe" : "tok-danger");
+        addAnatomyChip(
+            "Scheme",
+            `${a.scheme}://`,
+            a.scheme === "https" ? "tok-safe" : "tok-danger",
+            a.scheme === "https" ? "Encrypted HTTPS transport" : "Unencrypted HTTP transport"
+        );
         if (a.userInfo) {
-            addAnatomyChip("Userinfo (@ Spoof)", `${a.userInfo}@`, "tok-danger");
+            addAnatomyChip(
+                "Userinfo (@ Spoof)",
+                `${a.userInfo}@`,
+                "tok-danger",
+                "Credential prefix often abused to masquerade as a trusted domain"
+            );
         }
         if (a.subdomain) {
-            addAnatomyChip("Subdomain", a.subdomain, "");
+            addAnatomyChip("Subdomain", a.subdomain, "", "Subdomain label preceding the registered domain");
         }
-        addAnatomyChip("Registered Host", a.domain, "tok-domain");
+        addAnatomyChip(
+            "Registered Host",
+            a.domain,
+            "tok-domain",
+            "Authoritative registered domain controlling this destination"
+        );
         if (a.port) {
-            addAnatomyChip("Port", `:${a.port}`, "");
+            addAnatomyChip("Port", `:${a.port}`, "", "Explicit TCP network port");
         }
-        addAnatomyChip("Path", a.path || "/", "");
+        addAnatomyChip("Path", a.path || "/", "", "Resource path on the target server");
         if (a.query) {
-            addAnatomyChip("Query", `?${a.query}`, "");
+            addAnatomyChip("Query", `?${a.query}`, "", "Query parameters passed in the URL");
         }
     }
 
-    function addAnatomyChip(label, value, extraClass) {
+    function addAnatomyChip(label, value, extraClass, tooltip) {
         const chip = document.createElement("div");
         chip.className = `anatomy-part ${extraClass}`.trim();
+        if (tooltip) {
+            chip.title = tooltip;
+        }
 
         const lbl = document.createElement("span");
         lbl.className = "anatomy-label";
