@@ -43,11 +43,6 @@ public class ApiExceptionHandler {
         return buildError(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler(SecurityException.class)
-    public ResponseEntity<Map<String, Object>> handleUnauthorized(SecurityException ex) {
-        return buildError(HttpStatus.UNAUTHORIZED, ex.getMessage());
-    }
-
     private ResponseEntity<Map<String, Object>> buildError(HttpStatus status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status.value());

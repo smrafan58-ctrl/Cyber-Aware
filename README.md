@@ -19,9 +19,6 @@ A focused, production-ready **Java 17+ / Spring Boot 3** web application that sc
 - **Enterprise URL Intelligence Console (`src/main/resources/static/`)**
   - Minimalist executive interface with Light/Dark theme toggle, header telemetry (`GET /api/stats`), unified URL search capsule, live pre-flight validation, and clickable recent inspections (`GET /api/recent-urls`).
   - Multi-view Security Assessment Report (**Overview**, **DNS & TLS Security**, **Policy Findings**, **Audit JSON**) featuring Security Grade (`A+`–`F`), sub-score composition bars, cybersecurity defanged URL copy (`hxxp://...[.]...`), CSV & JSON downloads, and multi-section Print/PDF audit layout.
-- **Protected Admin Portal (`/admin` / `/admin.html`)**
-  - Token-authenticated portal (`POST /api/admin/login`) displaying all logged `ScanHistory` entries with live search, risk/category filtering, full-entry detail inspection modal, CSV log export (`GET /api/admin/scans/export`), and custom `BlacklistedUrl` database management.
-  - Default local credentials: `admin` / `admin123` (override with `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables or `application.properties`).
 
 ---
 
