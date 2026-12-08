@@ -48,4 +48,23 @@ class UrlIntelligenceServiceTest {
         assertThat(randomDga).isGreaterThan(normal);
         assertThat(randomDga).isGreaterThan(3.85);
     }
+
+    @Test
+    void lexicalMetricsShouldPopulateUrlLengthPathDepthAndQueryParamsEvenWhenProbeDisabled() {
+        UrlIntelligenceService service = new UrlIntelligenceService(false);
+
+        UrlIntelligence intel = service.inspect(
+                "https://www.example.org/account/security/check?token=abc&ref=nav",
+                "www.example.org"
+        );
+
+        assertThat(intel.getUrlLength()).isEqualTo(64);
+        assertThat(intel.getPathDepth()).isEqualTo(3);
+        assertThat(intel.getQueryParamCount()).isEqualTo(2);
+        assertThat(intel.getIpv4Addresses()).isEmpty();
+        assertThat(intel.getIpv6Addresses()).isEmpty();
+        assertThat(intel.getNameservers()).isEmpty();
+        assertThat(intel.getMxRecords()).isEmpty();
+        assertThat(intel.getTlsSans()).isEmpty();
+    }
 }

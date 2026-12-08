@@ -64,6 +64,9 @@ class ScanControllerIntegrationTest {
                 .andExpect(jsonPath("$.hyphenCount", is(3)))
                 .andExpect(jsonPath("$.ruleHits", hasSize(greaterThanOrEqualTo(3))))
                 .andExpect(jsonPath("$.intelligence.anatomy.domain", is("secure-kyc-update-sbi.com")))
+                .andExpect(jsonPath("$.intelligence.urlLength", is(38)))
+                .andExpect(jsonPath("$.intelligence.pathDepth", is(1)))
+                .andExpect(jsonPath("$.intelligence.queryParamCount", is(0)))
                 .andExpect(jsonPath("$.scanId").isNumber());
 
         assertThat(scanHistoryRepository.count()).isEqualTo(beforeCount + 1);

@@ -4,19 +4,21 @@
     const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 56; // 351.86
 
     const htmlEl = document.documentElement;
+    const mainShell = document.getElementById("main-shell");
     const themeToggleBtn = document.getElementById("theme-toggle-btn");
-    const themeIcon = document.getElementById("theme-icon");
+    const themeIconMoon = document.getElementById("theme-icon-moon");
+    const themeIconSun = document.getElementById("theme-icon-sun");
     const themeLabel = document.getElementById("theme-label");
 
     const form = document.getElementById("url-scan-form");
     const urlInput = document.getElementById("url-input");
+    const kbdHint = document.getElementById("kbd-hint");
     const clearBtn = document.getElementById("clear-btn");
     const scanBtn = document.getElementById("scan-btn");
     const scanError = document.getElementById("scan-error");
 
     const statTotal = document.getElementById("stat-total");
     const statHigh = document.getElementById("stat-high");
-    const statLow = document.getElementById("stat-low");
     const statBlacklist = document.getElementById("stat-blacklist");
 
     const preflightLine = document.getElementById("preflight-line");
@@ -55,18 +57,31 @@
     const telTls = document.getElementById("tel-tls");
     const telEntropyHttp = document.getElementById("tel-entropy-http");
 
-    const anatomyTokens = document.getElementById("anatomy-tokens");
     const inspectedUrl = document.getElementById("inspected-url");
+    const lexicalMeta = document.getElementById("lexical-meta");
+    const anatomyTokens = document.getElementById("anatomy-tokens");
 
-    // View 2: DNS & TLS Security
-    const infraIps = document.getElementById("infra-ips");
+    // View 2: DNS, Domain Posture, TLS & Security Headers
+    const infraIpv4 = document.getElementById("infra-ipv4");
+    const infraIpv6 = document.getElementById("infra-ipv6");
     const infraPtr = document.getElementById("infra-ptr");
-    const infraServer = document.getElementById("infra-server");
-    const summaryProtocol = document.getElementById("summary-protocol");
+    const infraCname = document.getElementById("infra-cname");
+    const infraNs = document.getElementById("infra-ns");
+    const infraMx = document.getElementById("infra-mx");
+    const infraSpf = document.getElementById("infra-spf");
+    const infraDmarc = document.getElementById("infra-dmarc");
+    const infraDnsLatency = document.getElementById("infra-dns-latency");
+
     const infraTlsStatus = document.getElementById("infra-tls-status");
-    const infraTlsIssuer = document.getElementById("infra-tls-issuer");
-    const infraTlsSubject = document.getElementById("infra-tls-subject");
     const infraTlsCipher = document.getElementById("infra-tls-cipher");
+    const infraTlsKey = document.getElementById("infra-tls-key");
+    const infraTlsIssuerSubject = document.getElementById("infra-tls-issuer-subject");
+    const infraTlsValidity = document.getElementById("infra-tls-validity");
+    const infraTlsSans = document.getElementById("infra-tls-sans");
+    const infraServer = document.getElementById("infra-server");
+    const infraContentType = document.getElementById("infra-content-type");
+    const infraHttpLatency = document.getElementById("infra-http-latency");
+
     const headersSummaryText = document.getElementById("headers-summary-text");
     const headersEmptyState = document.getElementById("headers-empty-state");
     const headersTableWrap = document.getElementById("headers-table-wrap");
@@ -74,6 +89,7 @@
 
     // View 3: Findings & Redirects
     const redirectSection = document.getElementById("redirect-section");
+    const redirectCrossBadge = document.getElementById("redirect-cross-badge");
     const redirectChain = document.getElementById("redirect-chain");
     const findingsCountBadge = document.getElementById("findings-count-badge");
     const findingsSummaryLabel = document.getElementById("findings-summary-label");
@@ -93,7 +109,7 @@
 
     let lastExportReport = null;
 
-    // ---------------- Theme Switcher (Default: Light) ----------------
+    // ---------------- Theme Switcher ----------------
     initTheme();
 
     function initTheme() {
@@ -110,16 +126,38 @@
 
     function applyTheme(theme) {
         htmlEl.setAttribute("data-theme", theme);
-        if (theme === "dark") {
-            themeIcon.innerHTML = "&#9728;";
-            themeLabel.textContent = "Light";
-        } else {
-            themeIcon.innerHTML = "&#9790;";
-            themeLabel.textContent = "Dark";
-        }
+        const isDark = theme === "dark";
+        themeIconMoon.classList.toggle("hidden", isDark);
+        themeIconSun.classList.toggle("hidden", !isDark);
+        themeLabel.textContent = isDark ? "Light" : "Dark";
     }
 
-    // ---------------- Internal Report Sub-Navigation ----------------
+    // Quick keyboard focus shortcut ('/' or Ctrl/Cmd+K)
+    document.addEventListener("keydown", (e) => {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        const editing = tag === "input" || tag === "textarea";
+        if ((e.key === "/" && !editing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+            e.preventDefault();
+            urlInput.focus();
+            urlInput.select();
+        }
+    });
+
+    urlInput.addEventListener("focus", updateInputChrome);
+    urlInput.addEventListener("blur", updateInputChrome);
+    urlInput.addEventListener("input", () => {
+        updateInputChrome();
+        updatePreflightPreview();
+    });
+
+    function updateInputChrome() {
+        const hasText = urlInput.value.trim().length > 0;
+        const focused = document.activeElement === urlInput;
+        clearBtn.classList.toggle("hidden", !hasText);
+        kbdHint.classList.toggle("hidden", hasText || focused);
+    }
+
+    // ---------------- Report Sub-Navigation ----------------
     subnavButtons.forEach((btn) => {
         btn.addEventListener("click", () => {
             activateReportView(btn.getAttribute("data-view"));
@@ -138,20 +176,16 @@
     }
 
     // ---------------- Live Single-Line URL Pre-flight ----------------
-    urlInput.addEventListener("input", updatePreflightPreview);
-
     function updatePreflightPreview() {
         const raw = urlInput.value.trim();
-        clearBtn.classList.toggle("hidden", raw.length === 0);
-
         if (!raw) {
-            pfStatus.textContent = "Supports http:// and https:// destinations";
+            pfStatus.textContent = "Supports http:// and https:// URLs";
             preflightLine.className = "preflight-line";
             return;
         }
 
         if (/\s/.test(raw)) {
-            pfStatus.textContent = "Enter a single URL without spaces or message text";
+            pfStatus.textContent = "Enter a single URL without spaces";
             preflightLine.className = "preflight-line pf-bad";
             return;
         }
@@ -169,10 +203,10 @@
             if (parsed.hostname && parsed.hostname.includes(".")) {
                 const paramCount = Array.from(parsed.searchParams.keys()).length;
                 const queryNote = paramCount > 0 ? ` · ${paramCount} query param${paramCount === 1 ? "" : "s"}` : "";
-                pfStatus.textContent = `${protocolNote} · Target host: ${parsed.hostname}${queryNote}`;
+                pfStatus.textContent = `${protocolNote} · ${parsed.hostname}${queryNote}`;
                 preflightLine.className = lower.startsWith("http://") ? "preflight-line pf-warn" : "preflight-line pf-ok";
             } else {
-                pfStatus.textContent = "Enter a complete domain name (e.g. https://example.com)";
+                pfStatus.textContent = "Enter a complete domain (e.g. https://example.com)";
                 preflightLine.className = "preflight-line pf-warn";
             }
         } catch {
@@ -183,9 +217,11 @@
 
     clearBtn.addEventListener("click", () => {
         urlInput.value = "";
+        updateInputChrome();
         updatePreflightPreview();
         hideError();
         lastExportReport = null;
+        mainShell.classList.remove("has-report");
         resultContent.classList.add("hidden");
         resultPlaceholder.classList.remove("hidden");
         urlInput.focus();
@@ -197,30 +233,24 @@
     });
 
     copyDefangedBtn.addEventListener("click", async () => {
-        if (!lastExportReport || !lastExportReport.defangedUrl) return;
+        if (!lastExportReport?.defangedUrl) return;
         const ok = await copyTextToClipboard(lastExportReport.defangedUrl);
         copyDefangedBtn.textContent = ok ? "Copied" : "Failed";
-        setTimeout(() => {
-            copyDefangedBtn.textContent = "Copy Defanged";
-        }, 1500);
+        setTimeout(() => { copyDefangedBtn.textContent = "Copy"; }, 1500);
     });
 
     copyJsonBtn.addEventListener("click", async () => {
         if (!lastExportReport) return;
         const ok = await copyTextToClipboard(JSON.stringify(lastExportReport, null, 2));
         copyJsonBtn.textContent = ok ? "Copied" : "Failed";
-        setTimeout(() => {
-            copyJsonBtn.textContent = "Copy JSON";
-        }, 1500);
+        setTimeout(() => { copyJsonBtn.textContent = "Copy JSON"; }, 1500);
     });
 
     copyJsonInlineBtn.addEventListener("click", async () => {
         if (!lastExportReport) return;
         const ok = await copyTextToClipboard(JSON.stringify(lastExportReport, null, 2));
         copyJsonInlineBtn.textContent = ok ? "Copied" : "Failed";
-        setTimeout(() => {
-            copyJsonInlineBtn.textContent = "Copy Payload";
-        }, 1500);
+        setTimeout(() => { copyJsonInlineBtn.textContent = "Copy"; }, 1500);
     });
 
     downloadJsonBtn.addEventListener("click", () => {
@@ -234,17 +264,15 @@
 
     downloadCsvBtn.addEventListener("click", () => {
         if (!lastExportReport) return;
-        const csv = buildCsvReport(lastExportReport);
         downloadFile(
-            csv,
+            buildCsvReport(lastExportReport),
             `cyberaware-report-${safeFileToken(lastExportReport.domain)}.csv`,
             "text/csv;charset=utf-8"
         );
     });
 
     printReportBtn.addEventListener("click", () => {
-        if (!lastExportReport) return;
-        window.print();
+        if (lastExportReport) window.print();
     });
 
     function safeFileToken(value) {
@@ -265,8 +293,13 @@
 
     function buildCsvReport(r) {
         const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const intel = r.intelligence || {};
         const rows = [
-            ["ScanID", "URL", "DefangedURL", "Domain", "Protocol", "RiskScore", "RiskLevel", "SecurityGrade", "ThreatCategory", "BlacklistStatus", "DNS", "TLS", "Entropy", "RuleCount"],
+            [
+                "ScanID", "URL", "DefangedURL", "Domain", "Protocol", "RiskScore", "RiskLevel",
+                "SecurityGrade", "ThreatCategory", "BlacklistStatus", "DNS", "TLS",
+                "TLSProtocol", "HTTPProtocol", "SPF", "DMARC", "Entropy", "RuleCount"
+            ],
             [
                 r.scanId,
                 r.url,
@@ -278,9 +311,13 @@
                 r.securityGrade,
                 r.threatCategory,
                 r.blacklistStatus,
-                r.intelligence?.dnsStatus || "",
-                r.intelligence?.tlsStatus || "",
-                r.intelligence?.domainEntropy ?? "",
+                intel.dnsStatus || "",
+                intel.tlsStatus || "",
+                intel.tlsProtocol || "",
+                intel.httpProtocol || "",
+                intel.spfRecord || "",
+                intel.dmarcRecord || "",
+                intel.domainEntropy ?? "",
                 (r.triggeredRules || []).length
             ]
         ];
@@ -340,11 +377,11 @@
     async function executeUrlScan(rawValue) {
         const trimmed = (rawValue || "").trim();
         if (!trimmed) {
-            showError("Please enter a URL to analyze.");
+            showError("Please enter a URL to inspect.");
             return;
         }
         if (/\s/.test(trimmed)) {
-            showError("Please enter a single valid URL only (no spaces or message text).");
+            showError("Please enter a single valid URL without spaces.");
             return;
         }
 
@@ -370,13 +407,14 @@
             loadRecentUrls();
             loadStats();
         } catch (err) {
-            showError(err.message || "Unable to connect to CyberAware analysis service.");
+            showError(err.message || "Unable to reach CyberAware analysis service.");
         } finally {
             setLoading(false);
         }
     }
 
     function renderResult(result) {
+        mainShell.classList.add("has-report");
         resultPlaceholder.classList.add("hidden");
         resultContent.classList.remove("hidden");
 
@@ -397,7 +435,6 @@
         spectrumMarker.style.left = `${score}%`;
         animateScoreNumber(gaugeScore, score, color);
 
-        // Security Grade badge
         const grade = (result.securityGrade || "A").toUpperCase();
         securityGradeBadge.textContent = `Grade ${grade}`;
         securityGradeBadge.className = "grade-pill";
@@ -422,7 +459,7 @@
             riskLevelBadge.classList.add("tag-medium");
             riskLevelBadge.textContent = "Medium Risk";
             recommendationBox.classList.add("adv-medium");
-            verdictHeadline.textContent = "Caution Advised — Verify Destination";
+            verdictHeadline.textContent = "Caution Advised";
         } else {
             riskLevelBadge.classList.add("tag-low");
             riskLevelBadge.textContent = "Low Risk";
@@ -430,11 +467,9 @@
             verdictHeadline.textContent = "Destination Verified Safe";
         }
 
-        const formattedTime = formatDateTime(result.scannedAt);
-        verdictMeta.textContent = `${result.domain} · Assessment #${result.scanId ?? "—"} · ${formattedTime}`;
-        defangedUrlText.textContent = result.defangedUrl || result.analyzedUrl || "";
-
-        threatCategoryBadge.textContent = result.threatCategory || "Safe";
+        const showCategoryBadge = result.threatCategory && result.threatCategory !== "Safe";
+        threatCategoryBadge.classList.toggle("hidden", !showCategoryBadge);
+        threatCategoryBadge.textContent = result.threatCategory || "";
 
         const blStatus = (result.blacklistStatus || "LOCAL_VERIFIED").toUpperCase();
         blacklistStatusBadge.className = "tag";
@@ -452,7 +487,12 @@
             blacklistStatusBadge.textContent = "Local Fallback";
         }
 
-        // Sub-score breakdown bars
+        const intel = result.intelligence || {};
+        const latencyLabel = intel.probeLatencyMs ? ` · ${intel.probeLatencyMs} ms` : "";
+        verdictMeta.textContent = `${result.domain} · #${result.scanId ?? "—"} · ${formatDateTime(result.scannedAt)}${latencyLabel}`;
+        defangedUrlText.textContent = result.defangedUrl || result.analyzedUrl || "";
+
+        // Risk Breakdown
         const sb = result.scoreBreakdown || { blacklistPoints: 0, infrastructurePoints: 0, heuristicPoints: 0 };
         const blPts = Number(sb.blacklistPoints) || 0;
         const infPts = Number(sb.infrastructurePoints) || 0;
@@ -464,15 +504,10 @@
         barInfra.style.width = `${Math.min(100, infPts)}%`;
         barHeuristics.style.width = `${Math.min(100, heuPts)}%`;
 
-        blacklistDetail.textContent = result.blacklistDetail || "Verified";
-        summaryProtocol.textContent = result.https ? "HTTPS (Encrypted)" : "HTTP (Unencrypted)";
-
         recommendationText.textContent = result.recommendation || "";
-        inspectedUrl.textContent = result.analyzedUrl || "";
 
-        const intel = result.intelligence || {};
-        renderAnatomyTokens(intel.anatomy, result);
-
+        // Telemetry Strip
+        blacklistDetail.textContent = result.blacklistDetail || "Verified";
         telDns.textContent = intel.dnsStatus || "Not probed";
         telDns.className = `telemetry-val ${intel.dnsResolved ? "tel-safe" : "tel-warn"}`;
 
@@ -483,28 +518,68 @@
 
         const entropy = typeof intel.domainEntropy === "number" ? intel.domainEntropy.toFixed(2) : "0.00";
         const httpStr = intel.httpStatusCode > 0 ? `HTTP ${intel.httpStatusCode}` : "No HTTP response";
-        telEntropyHttp.textContent = `${entropy} bits · ${httpStr}`;
+        const protoPrefix = intel.httpProtocol ? `${intel.httpProtocol} · ` : "";
+        telEntropyHttp.textContent = `${protoPrefix}${httpStr} · ${entropy} bits`;
         telEntropyHttp.className = `telemetry-val ${Number(entropy) >= 3.85 ? "tel-warn" : ""}`;
 
-        // View 2: DNS & TLS Security Details
-        const ips = Array.isArray(intel.resolvedIps) && intel.resolvedIps.length > 0
-                ? intel.resolvedIps.join(", ")
-                : intel.resolvedIp || "Unresolved";
-        infraIps.textContent = ips;
-        infraPtr.textContent = intel.reverseDns || "None / Not published";
-        const serverPart = intel.serverHeader ? ` (${intel.serverHeader})` : "";
-        infraServer.textContent = `${httpStr}${serverPart}`;
+        // Anatomy & Lexical Metrics
+        inspectedUrl.textContent = result.analyzedUrl || "";
+        const urlLen = intel.urlLength || (result.analyzedUrl || "").length;
+        const depth = intel.pathDepth ?? 0;
+        const qParams = intel.queryParamCount ?? 0;
+        lexicalMeta.textContent = `${urlLen} chars · depth ${depth} · ${qParams} param${qParams === 1 ? "" : "s"}`;
+        renderAnatomyTokens(intel.anatomy, result);
 
+        // View 2: Extended DNS & Domain Posture
+        infraIpv4.textContent = formatList(intel.ipv4Addresses, intel.dnsResolved ? "None" : "Unresolved");
+        infraIpv6.textContent = formatList(intel.ipv6Addresses, "None");
+        infraPtr.textContent = intel.reverseDns || "None";
+        infraCname.textContent = intel.cnameTarget || "Direct record (no CNAME)";
+        infraNs.textContent = formatList(intel.nameservers, "Unavailable");
+        infraMx.textContent = formatList(intel.mxRecords, "None");
+        infraSpf.textContent = intel.spfRecord || "Unavailable";
+        infraDmarc.textContent = intel.dmarcRecord || "Unavailable";
+        infraDnsLatency.textContent = intel.dnsLatencyMs ? `${intel.dnsLatencyMs} ms` : "—";
+
+        // View 2: TLS & HTTP Transport
         infraTlsStatus.textContent = intel.tlsStatus || "Not checked";
-        infraTlsIssuer.textContent = intel.tlsIssuer || "N/A";
-        infraTlsSubject.textContent = intel.tlsSubject || "N/A";
-        infraTlsCipher.textContent = intel.tlsCipherSuite || "N/A";
+        const tlsProto = intel.tlsProtocol || "";
+        const tlsCipher = intel.tlsCipherSuite || "";
+        infraTlsCipher.textContent = tlsProto && tlsCipher
+            ? `${tlsProto} · ${tlsCipher}`
+            : (tlsCipher || tlsProto || "N/A");
+        infraTlsKey.textContent = intel.tlsKeyAlgorithm || "N/A";
+        infraTlsIssuerSubject.textContent = intel.tlsIssuer || intel.tlsSubject
+            ? `${intel.tlsIssuer || "?"} -> ${intel.tlsSubject || "?"}`
+            : "N/A";
+
+        if (intel.tlsValidFrom && intel.tlsValidUntil) {
+            const daysLeft = intel.tlsDaysRemaining != null ? ` (${intel.tlsDaysRemaining}d)` : "";
+            infraTlsValidity.textContent = `${intel.tlsValidFrom} to ${intel.tlsValidUntil}${daysLeft}`;
+        } else {
+            infraTlsValidity.textContent = "N/A";
+        }
+
+        if (Array.isArray(intel.tlsSans) && intel.tlsSans.length > 0) {
+            const extra = (intel.tlsSanCount || intel.tlsSans.length) - intel.tlsSans.length;
+            infraTlsSans.textContent = intel.tlsSans.slice(0, 3).join(", ") +
+                (extra > 0 ? ` (+${extra + Math.max(0, intel.tlsSans.length - 3)} more)` :
+                 intel.tlsSans.length > 3 ? ` (+${intel.tlsSans.length - 3} more)` : "");
+        } else {
+            infraTlsSans.textContent = "N/A";
+        }
+
+        const serverPart = intel.serverHeader ? ` (${intel.serverHeader})` : "";
+        infraServer.textContent = `${protoPrefix}${httpStr}${serverPart}`;
+        infraContentType.textContent = intel.contentType || "Not reported";
+        infraHttpLatency.textContent = intel.probeLatencyMs ? `${intel.probeLatencyMs} ms` : "—";
 
         renderSecurityHeaders(intel.securityHeaders);
 
-        // View 3: Redirects & Findings Table
+        // View 3: Redirects & Findings
         const hops = Array.isArray(intel.redirectChain) ? intel.redirectChain : [];
         redirectChain.innerHTML = "";
+        redirectCrossBadge.classList.toggle("hidden", !intel.crossOriginRedirect);
         if (hops.length > 1) {
             redirectSection.classList.remove("hidden");
             hops.forEach((hopUrl, idx) => {
@@ -558,6 +633,13 @@
         }
     }
 
+    function formatList(items, fallbackText) {
+        if (!Array.isArray(items) || items.length === 0) {
+            return fallbackText;
+        }
+        return items.join(", ");
+    }
+
     function renderSecurityHeaders(headers) {
         headersTableBody.innerHTML = "";
         if (!Array.isArray(headers) || headers.length === 0) {
@@ -568,7 +650,7 @@
         }
 
         const presentCount = headers.filter((h) => h.present).length;
-        headersSummaryText.textContent = `${presentCount} of ${headers.length} recommended security headers present`;
+        headersSummaryText.textContent = `${presentCount} of ${headers.length} present`;
         headersEmptyState.classList.add("hidden");
         headersTableWrap.classList.remove("hidden");
 
@@ -619,37 +701,25 @@
             a.scheme === "https" ? "Encrypted HTTPS transport" : "Unencrypted HTTP transport"
         );
         if (a.userInfo) {
-            addAnatomyChip(
-                "Userinfo (@ Spoof)",
-                `${a.userInfo}@`,
-                "tok-danger",
-                "Credential prefix often abused to masquerade as a trusted domain"
-            );
+            addAnatomyChip("Userinfo", `${a.userInfo}@`, "tok-danger", "Credential prefix often abused in phishing");
         }
         if (a.subdomain) {
-            addAnatomyChip("Subdomain", a.subdomain, "", "Subdomain label preceding the registered domain");
+            addAnatomyChip("Subdomain", a.subdomain, "", "Subdomain prefix");
         }
-        addAnatomyChip(
-            "Registered Host",
-            a.domain,
-            "tok-domain",
-            "Authoritative registered domain controlling this destination"
-        );
+        addAnatomyChip("Domain", a.domain, "tok-domain", "Authoritative registered domain");
         if (a.port) {
-            addAnatomyChip("Port", `:${a.port}`, "", "Explicit TCP network port");
+            addAnatomyChip("Port", `:${a.port}`, "", "Explicit network port");
         }
-        addAnatomyChip("Path", a.path || "/", "", "Resource path on the target server");
+        addAnatomyChip("Path", a.path || "/", "", "Requested resource path");
         if (a.query) {
-            addAnatomyChip("Query", `?${a.query}`, "", "Query parameters passed in the URL");
+            addAnatomyChip("Query", `?${a.query}`, "", "Query parameters");
         }
     }
 
     function addAnatomyChip(label, value, extraClass, tooltip) {
         const chip = document.createElement("div");
         chip.className = `anatomy-part ${extraClass}`.trim();
-        if (tooltip) {
-            chip.title = tooltip;
-        }
+        if (tooltip) chip.title = tooltip;
 
         const lbl = document.createElement("span");
         lbl.className = "anatomy-label";
@@ -684,6 +754,7 @@
                 btn.textContent = `${item.domain} (${item.riskScore})`;
                 btn.addEventListener("click", () => {
                     urlInput.value = item.scannedUrl;
+                    updateInputChrome();
                     updatePreflightPreview();
                     executeUrlScan(item.scannedUrl);
                 });
@@ -701,7 +772,6 @@
             const stats = await response.json();
             statTotal.textContent = String(stats.totalScans ?? 0);
             statHigh.textContent = String(stats.highRiskScans ?? 0);
-            statLow.textContent = String(stats.lowRiskScans ?? 0);
             statBlacklist.textContent = String(stats.blacklistedDomains ?? 0);
         } catch {
             // Non-critical
@@ -710,16 +780,14 @@
 
     function animateScoreNumber(element, targetScore, color) {
         element.style.color = color;
-        const duration = 450;
+        const duration = 420;
         const startTime = performance.now();
 
         function step(now) {
             const elapsed = now - startTime;
             const progress = Math.min(elapsed / duration, 1);
             element.textContent = String(Math.round(targetScore * progress));
-            if (progress < 1) {
-                requestAnimationFrame(step);
-            }
+            if (progress < 1) requestAnimationFrame(step);
         }
         requestAnimationFrame(step);
     }
@@ -730,7 +798,7 @@
         scanPipeline.classList.toggle("hidden", !isLoading);
         const text = scanBtn.querySelector(".btn-text");
         const spinner = scanBtn.querySelector(".spinner");
-        if (text) text.textContent = isLoading ? "Analyzing..." : "Analyze URL";
+        if (text) text.textContent = isLoading ? "Analyzing..." : "Analyze";
         if (spinner) spinner.classList.toggle("hidden", !isLoading);
     }
 
@@ -755,6 +823,7 @@
         });
     }
 
+    updateInputChrome();
     updatePreflightPreview();
     loadRecentUrls();
     loadStats();

@@ -1,25 +1,45 @@
 package com.cyberaware.service;
 
-import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
-import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.security.interfaces.ECPublicKey;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.net.ssl.HttpsURLConnection;
+import javax.naming.Context;
+import javax.naming.NamingEnumeration;
+import javax.naming.NamingException;
+import javax.naming.directory.Attribute;
+import javax.naming.directory.Attributes;
+import javax.naming.directory.DirContext;
+import javax.naming.directory.InitialDirContext;
 import javax.net.ssl.SSLPeerUnverifiedException;
+import javax.net.ssl.SSLSession;
 
 import com.cyberaware.dto.UrlIntelligence;
 import org.slf4j.Logger;
@@ -28,9 +48,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * Performs SSRF-safe DNS resolution, TLS certificate & cipher inspection,
- * HTTP security header auditing, redirect-hop tracing, entropy scoring, and
- * structural URL anatomy decomposition.
+ * Performs SSRF-safe DNS resolution (IPv4/IPv6, PTR, CNAME, NS, MX, SPF/DMARC),
+ * TLS certificate & cipher inspection, HTTP/2 protocol & security header auditing,
+ * redirect-hop tracing, entropy scoring, and structural URL anatomy decomposition.
  */
 @Service
 public class UrlIntelligenceService {
@@ -40,6 +60,7 @@ public class UrlIntelligenceService {
     private static final int CONNECT_TIMEOUT_MS = 1800;
     private static final int READ_TIMEOUT_MS = 1800;
     private static final int MAX_REDIRECT_HOPS = 3;
+    private static final DateTimeFormatter ISO_DATE_UTC = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
 
     private static final List<String> MULTI_PART_TLDS = List.of(
             ".co.in", ".gov.in", ".nic.in", ".org.in", ".ac.in", ".co.uk", ".org.uk"
@@ -56,14 +77,22 @@ public class UrlIntelligenceService {
             new String[]{"Content-Security-Policy", "Mitigates XSS and script injection"},
             new String[]{"X-Frame-Options", "Protects against clickjacking"},
             new String[]{"X-Content-Type-Options", "Prevents MIME-type sniffing"},
-            new String[]{"Referrer-Policy", "Controls referrer leakage across links"}
+            new String[]{"Referrer-Policy", "Controls referrer leakage across links"},
+            new String[]{"Permissions-Policy", "Restricts browser APIs and device sensors"}
     );
 
     private final boolean liveProbeEnabled;
+    private final HttpClient httpClient;
 
     public UrlIntelligenceService(
             @Value("${scanner.live-probe.enabled:true}") boolean liveProbeEnabled) {
         this.liveProbeEnabled = liveProbeEnabled;
+        this.httpClient = liveProbeEnabled
+                ? HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS))
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build()
+                : null;
     }
 
     /**
@@ -71,9 +100,17 @@ public class UrlIntelligenceService {
      */
     public UrlIntelligence inspect(String normalizedUrl, String canonicalDomain) {
         UrlIntelligence info = new UrlIntelligence();
-        info.setAnatomy(parseAnatomy(normalizedUrl, canonicalDomain));
+        UrlIntelligence.UrlAnatomy anatomy = parseAnatomy(normalizedUrl, canonicalDomain);
+        info.setAnatomy(anatomy);
         info.setDomainEntropy(computeShannonEntropy(canonicalDomain));
+        populateLexicalMetrics(normalizedUrl, anatomy, info);
+
         info.setResolvedIps(List.of());
+        info.setIpv4Addresses(List.of());
+        info.setIpv6Addresses(List.of());
+        info.setNameservers(List.of());
+        info.setMxRecords(List.of());
+        info.setTlsSans(List.of());
         info.setSecurityHeaders(List.of());
         info.setRedirectChain(new ArrayList<>());
 
@@ -94,7 +131,11 @@ public class UrlIntelligenceService {
             return info;
         }
 
-        probeHttpAndTls(normalizedUrl, info);
+        if (!IPV4_PATTERN.matcher(canonicalDomain).matches()) {
+            inspectDnsRecords(canonicalDomain, anatomy.domain(), info);
+        }
+
+        probeHttpAndTls(normalizedUrl, anatomy.domain(), info);
         return info;
     }
 
@@ -140,20 +181,55 @@ public class UrlIntelligenceService {
         return Math.round(entropy * 100.0) / 100.0;
     }
 
+    private void populateLexicalMetrics(
+            String normalizedUrl,
+            UrlIntelligence.UrlAnatomy anatomy,
+            UrlIntelligence info) {
+        info.setUrlLength(normalizedUrl != null ? normalizedUrl.length() : 0);
+
+        int depth = 0;
+        String path = anatomy != null ? anatomy.path() : "/";
+        if (path != null && !path.isEmpty() && !"/".equals(path)) {
+            for (String segment : path.split("/")) {
+                if (!segment.isEmpty()) {
+                    depth++;
+                }
+            }
+        }
+        info.setPathDepth(depth);
+
+        int qCount = 0;
+        String query = anatomy != null ? anatomy.query() : "";
+        if (query != null && !query.isEmpty()) {
+            for (String param : query.split("&")) {
+                if (!param.isEmpty()) {
+                    qCount++;
+                }
+            }
+        }
+        info.setQueryParamCount(qCount);
+    }
+
     private InetAddress resolvePublicAddresses(String host, UrlIntelligence info) {
         if (host == null || host.isBlank()) {
             info.setDnsResolved(false);
             info.setDnsStatus("Invalid host");
             return null;
         }
+        long startedNs = System.nanoTime();
         try {
             InetAddress[] all = InetAddress.getAllByName(host);
+            long elapsedMs = Math.max(1L, (System.nanoTime() - startedNs) / 1_000_000L);
+            info.setDnsLatencyMs(elapsedMs);
+
             if (all == null || all.length == 0) {
                 info.setDnsResolved(false);
                 info.setDnsStatus("Unresolved (no DNS records)");
                 return null;
             }
             Set<String> publicIps = new LinkedHashSet<>();
+            Set<String> ipv4s = new LinkedHashSet<>();
+            Set<String> ipv6s = new LinkedHashSet<>();
             InetAddress primaryPublic = null;
             for (InetAddress addr : all) {
                 if (isNonPublicAddress(addr)) {
@@ -165,12 +241,20 @@ public class UrlIntelligenceService {
                 if (primaryPublic == null) {
                     primaryPublic = addr;
                 }
-                publicIps.add(addr.getHostAddress());
+                String ipText = addr.getHostAddress();
+                publicIps.add(ipText);
+                if (addr instanceof Inet4Address) {
+                    ipv4s.add(ipText);
+                } else if (addr instanceof Inet6Address) {
+                    ipv6s.add(ipText);
+                }
             }
 
             info.setDnsResolved(true);
             info.setResolvedIp(primaryPublic.getHostAddress());
             info.setResolvedIps(new ArrayList<>(publicIps));
+            info.setIpv4Addresses(new ArrayList<>(ipv4s));
+            info.setIpv6Addresses(new ArrayList<>(ipv6s));
             String ptr = primaryPublic.getCanonicalHostName();
             if (ptr != null && !ptr.equals(primaryPublic.getHostAddress())) {
                 info.setReverseDns(ptr);
@@ -185,7 +269,100 @@ public class UrlIntelligenceService {
         }
     }
 
-    private void probeHttpAndTls(String startUrl, UrlIntelligence info) {
+    private void inspectDnsRecords(String host, String registeredDomain, UrlIntelligence info) {
+        String rootDomain = (registeredDomain != null && !registeredDomain.isBlank()) ? registeredDomain : host;
+        Hashtable<String, String> env = new Hashtable<>();
+        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.dns.DnsContextFactory");
+        env.put("com.sun.jndi.dns.timeout.initial", "800");
+        env.put("com.sun.jndi.dns.timeout.retries", "1");
+
+        DirContext ctx = null;
+        try {
+            ctx = new InitialDirContext(env);
+
+            List<String> cnames = lookupDnsValues(ctx, host, "CNAME");
+            if (!cnames.isEmpty()) {
+                info.setCnameTarget(stripTrailingDot(cnames.get(0)));
+            }
+
+            List<String> nsRaw = lookupDnsValues(ctx, rootDomain, "NS");
+            List<String> nsList = new ArrayList<>();
+            for (String ns : nsRaw) {
+                nsList.add(stripTrailingDot(ns).toLowerCase(Locale.ROOT));
+                if (nsList.size() >= 6) {
+                    break;
+                }
+            }
+            info.setNameservers(nsList);
+
+            List<String> mxRaw = lookupDnsValues(ctx, rootDomain, "MX");
+            List<String> mxList = new ArrayList<>();
+            for (String mx : mxRaw) {
+                mxList.add(stripTrailingDot(mx).toLowerCase(Locale.ROOT));
+                if (mxList.size() >= 5) {
+                    break;
+                }
+            }
+            info.setMxRecords(mxList);
+
+            List<String> txtRecords = lookupDnsValues(ctx, rootDomain, "TXT");
+            String spf = findMatchingTxt(txtRecords, "v=spf1");
+            info.setSpfRecord(spf != null ? spf : "None published");
+
+            List<String> dmarcTxt = lookupDnsValues(ctx, "_dmarc." + rootDomain, "TXT");
+            String dmarc = findMatchingTxt(dmarcTxt, "v=dmarc1");
+            info.setDmarcRecord(dmarc != null ? dmarc : "None published");
+        } catch (NamingException ex) {
+            logger.debug("JNDI DNS lookup unavailable for {}: {}", host, ex.getMessage());
+        } finally {
+            if (ctx != null) {
+                try {
+                    ctx.close();
+                } catch (NamingException ignored) {
+                    // Best-effort cleanup
+                }
+            }
+        }
+    }
+
+    private List<String> lookupDnsValues(DirContext ctx, String target, String recordType) {
+        List<String> values = new ArrayList<>();
+        try {
+            Attributes attrs = ctx.getAttributes(target, new String[]{recordType});
+            Attribute attr = attrs != null ? attrs.get(recordType) : null;
+            if (attr == null) {
+                return values;
+            }
+            NamingEnumeration<?> all = attr.getAll();
+            while (all != null && all.hasMore()) {
+                Object next = all.next();
+                if (next != null) {
+                    String normalized = String.valueOf(next).replace("\"", "").trim();
+                    if (!normalized.isEmpty()) {
+                        values.add(normalized);
+                    }
+                }
+            }
+        } catch (NamingException ignored) {
+            // Absent record type is normal for many domains
+        }
+        return values;
+    }
+
+    private String findMatchingTxt(List<String> records, String prefixLower) {
+        for (String rec : records) {
+            if (rec.toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                return rec.length() > 140 ? rec.substring(0, 137) + "..." : rec;
+            }
+        }
+        return null;
+    }
+
+    private String stripTrailingDot(String value) {
+        return value != null && value.endsWith(".") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    private void probeHttpAndTls(String startUrl, String initialRootDomain, UrlIntelligence info) {
         boolean isHttpsStart = startUrl.toLowerCase(Locale.ROOT).startsWith("https://");
         if (!isHttpsStart) {
             info.setTlsChecked(false);
@@ -196,43 +373,51 @@ public class UrlIntelligenceService {
         String currentUrl = startUrl;
         List<String> chain = new ArrayList<>();
         chain.add(currentUrl);
+        long probeStartedNs = System.nanoTime();
 
         for (int hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-            HttpURLConnection conn = null;
             try {
                 URI uri = URI.create(currentUrl);
                 String host = uri.getHost();
-                if (host == null || isNonPublicAddress(InetAddress.getByName(host))) {
+                if (host == null || resolvesToNonPublic(host)) {
                     break;
                 }
 
-                URL url = uri.toURL();
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(false);
-                conn.setRequestMethod("HEAD");
-                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                conn.setReadTimeout(READ_TIMEOUT_MS);
-                conn.setRequestProperty("User-Agent", "CyberAware-URL-Intelligence/2.0");
+                HttpRequest req = HttpRequest.newBuilder(uri)
+                        .timeout(Duration.ofMillis(READ_TIMEOUT_MS))
+                        .header("User-Agent", "CyberAware-URL-Intelligence/2.0")
+                        .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                        .build();
 
-                int status = conn.getResponseCode();
+                HttpResponse<Void> response = httpClient.send(req, HttpResponse.BodyHandlers.discarding());
+                int status = response.statusCode();
                 info.setHttpStatusCode(status);
+                info.setHttpProtocol(response.version() == HttpClient.Version.HTTP_2 ? "HTTP/2" : "HTTP/1.1");
+                info.setFinalUrl(currentUrl);
 
-                if (conn instanceof HttpsURLConnection httpsConn && !info.isTlsChecked()) {
-                    extractTlsMetadata(httpsConn, info);
+                Optional<SSLSession> sslSession = response.sslSession();
+                if (sslSession.isPresent() && !info.isTlsChecked()) {
+                    extractTlsMetadata(sslSession.get(), info);
                 }
 
-                // Audit security headers on final response or latest non-redirect response
-                auditSecurityHeaders(conn, info);
+                auditSecurityHeaders(response.headers(), info);
 
                 if (status >= 300 && status < 400) {
-                    String location = conn.getHeaderField("Location");
-                    if (location == null || location.isBlank()) {
+                    Optional<String> locationOpt = response.headers().firstValue("Location");
+                    if (locationOpt.isEmpty() || locationOpt.get().isBlank()) {
                         break;
                     }
-                    URI resolved = uri.resolve(location.trim());
+                    URI resolved = uri.resolve(locationOpt.get().trim());
                     String nextScheme = resolved.getScheme();
                     if (!"http".equalsIgnoreCase(nextScheme) && !"https".equalsIgnoreCase(nextScheme)) {
                         break;
+                    }
+                    String nextHost = resolved.getHost() != null ? resolved.getHost().toLowerCase(Locale.ROOT) : "";
+                    if (!nextHost.isEmpty() && !IPV4_PATTERN.matcher(nextHost).matches()) {
+                        String nextRoot = splitSubdomainAndRoot(nextHost)[1];
+                        if (initialRootDomain != null && !initialRootDomain.equalsIgnoreCase(nextRoot)) {
+                            info.setCrossOriginRedirect(true);
+                        }
                     }
                     currentUrl = resolved.toString();
                     chain.add(currentUrl);
@@ -247,21 +432,20 @@ public class UrlIntelligenceService {
                     info.setTlsStatus("TLS handshake failed or untrusted certificate");
                 }
                 break;
-            } finally {
-                if (conn != null) {
-                    conn.disconnect();
-                }
             }
         }
 
+        info.setProbeLatencyMs(Math.max(1L, (System.nanoTime() - probeStartedNs) / 1_000_000L));
+        info.setFinalUrl(chain.get(chain.size() - 1));
         info.setRedirectChain(chain);
     }
 
-    private void extractTlsMetadata(HttpsURLConnection httpsConn, UrlIntelligence info) {
+    private void extractTlsMetadata(SSLSession session, UrlIntelligence info) {
         info.setTlsChecked(true);
         try {
-            info.setTlsCipherSuite(httpsConn.getCipherSuite());
-            Certificate[] certs = httpsConn.getServerCertificates();
+            info.setTlsProtocol(session.getProtocol());
+            info.setTlsCipherSuite(session.getCipherSuite());
+            Certificate[] certs = session.getPeerCertificates();
             if (certs != null && certs.length > 0 && certs[0] instanceof X509Certificate x509) {
                 Instant now = Instant.now();
                 Instant notAfter = x509.getNotAfter().toInstant();
@@ -280,6 +464,12 @@ public class UrlIntelligenceService {
                 info.setTlsIssuer(issuerLabel);
                 info.setTlsSubject(subjectLabel);
                 info.setTlsDaysRemaining(daysRemaining);
+                info.setTlsValidFrom(ISO_DATE_UTC.format(notBefore));
+                info.setTlsValidUntil(ISO_DATE_UTC.format(notAfter));
+                info.setTlsKeyAlgorithm(formatPublicKey(x509.getPublicKey()));
+                String serialHex = x509.getSerialNumber().toString(16).toUpperCase(Locale.ROOT);
+                info.setTlsSerialNumber(serialHex.length() > 24 ? serialHex.substring(0, 24) + "..." : serialHex);
+                extractTlsSans(x509, info);
 
                 if (selfSigned) {
                     info.setTlsStatus("Self-Signed TLS Certificate (" + issuerLabel + ")");
@@ -295,17 +485,65 @@ public class UrlIntelligenceService {
         }
     }
 
-    private void auditSecurityHeaders(HttpURLConnection conn, UrlIntelligence info) {
-        String server = conn.getHeaderField("Server");
-        if (server != null && !server.isBlank()) {
-            info.setServerHeader(server.trim());
+    private String formatPublicKey(PublicKey key) {
+        if (key == null) {
+            return "Unknown";
         }
+        if (key instanceof ECPublicKey ec && ec.getParams() != null) {
+            return "EC (" + ec.getParams().getCurve().getField().getFieldSize() + "-bit)";
+        }
+        if (key instanceof RSAPublicKey rsa) {
+            return "RSA (" + rsa.getModulus().bitLength() + "-bit)";
+        }
+        return key.getAlgorithm();
+    }
+
+    private void extractTlsSans(X509Certificate x509, UrlIntelligence info) {
+        try {
+            Collection<List<?>> rawSans = x509.getSubjectAlternativeNames();
+            if (rawSans == null || rawSans.isEmpty()) {
+                info.setTlsSans(List.of());
+                info.setTlsSanCount(0);
+                return;
+            }
+            Set<String> allSans = new LinkedHashSet<>();
+            for (List<?> entry : rawSans) {
+                if (entry.size() >= 2 && entry.get(0) instanceof Integer type && (type == 2 || type == 7)) {
+                    allSans.add(String.valueOf(entry.get(1)));
+                }
+            }
+            info.setTlsSanCount(allSans.size());
+            List<String> preview = new ArrayList<>();
+            for (String san : allSans) {
+                preview.add(san);
+                if (preview.size() >= 8) {
+                    break;
+                }
+            }
+            info.setTlsSans(preview);
+        } catch (Exception ignored) {
+            info.setTlsSans(List.of());
+            info.setTlsSanCount(0);
+        }
+    }
+
+    private void auditSecurityHeaders(HttpHeaders headers, UrlIntelligence info) {
+        headers.firstValue("Server")
+                .filter(s -> !s.isBlank())
+                .ifPresent(s -> info.setServerHeader(s.trim()));
+
+        headers.firstValue("Content-Type")
+                .filter(s -> !s.isBlank())
+                .ifPresent(s -> {
+                    String clean = s.trim();
+                    info.setContentType(clean.length() > 64 ? clean.substring(0, 61) + "..." : clean);
+                });
 
         List<UrlIntelligence.SecurityHeaderCheck> checks = new ArrayList<>();
         for (String[] headerDef : AUDITED_SECURITY_HEADERS) {
             String headerName = headerDef[0];
             String purpose = headerDef[1];
-            String headerValue = conn.getHeaderField(headerName);
+            String headerValue = headers.firstValue(headerName).orElse(null);
             boolean present = headerValue != null && !headerValue.isBlank();
             String safePreview = present
                     ? (headerValue.length() > 80 ? headerValue.substring(0, 77) + "..." : headerValue)
@@ -324,6 +562,23 @@ public class UrlIntelligenceService {
             return matcher.group(1).trim();
         }
         return dn.length() > 36 ? dn.substring(0, 36) + "..." : dn;
+    }
+
+    private boolean resolvesToNonPublic(String host) {
+        try {
+            InetAddress[] all = InetAddress.getAllByName(host);
+            if (all == null || all.length == 0) {
+                return true;
+            }
+            for (InetAddress addr : all) {
+                if (isNonPublicAddress(addr)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception ex) {
+            return true;
+        }
     }
 
     private boolean isNonPublicAddress(InetAddress addr) {
