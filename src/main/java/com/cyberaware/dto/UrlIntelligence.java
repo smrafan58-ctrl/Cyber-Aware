@@ -21,6 +21,10 @@ public class UrlIntelligence {
     private List<String> mxRecords;
     private String spfRecord;
     private String dmarcRecord;
+    private String domainCreatedDate;
+    private Long domainAgeDays;
+    private String registrarName;
+    private String domainAgeStatus;
     private String dnsStatus;
 
     private boolean tlsChecked;
@@ -383,6 +387,38 @@ public class UrlIntelligence {
 
     public void setQueryParamCount(int queryParamCount) {
         this.queryParamCount = queryParamCount;
+    }
+
+    public String getDomainCreatedDate() {
+        return domainCreatedDate;
+    }
+
+    public void setDomainCreatedDate(String domainCreatedDate) {
+        this.domainCreatedDate = domainCreatedDate;
+    }
+
+    public Long getDomainAgeDays() {
+        return domainAgeDays;
+    }
+
+    public void setDomainAgeDays(Long domainAgeDays) {
+        this.domainAgeDays = domainAgeDays;
+    }
+
+    public String getRegistrarName() {
+        return registrarName;
+    }
+
+    public void setRegistrarName(String registrarName) {
+        this.registrarName = registrarName;
+    }
+
+    public String getDomainAgeStatus() {
+        return domainAgeStatus;
+    }
+
+    public void setDomainAgeStatus(String domainAgeStatus) {
+        this.domainAgeStatus = domainAgeStatus;
     }
 
     public UrlAnatomy getAnatomy() {

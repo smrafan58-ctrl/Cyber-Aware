@@ -15,6 +15,8 @@ import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -42,6 +44,8 @@ import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 
 import com.cyberaware.dto.UrlIntelligence;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,8 +63,10 @@ public class UrlIntelligenceService {
 
     private static final int CONNECT_TIMEOUT_MS = 1800;
     private static final int READ_TIMEOUT_MS = 1800;
+    private static final int RDAP_TIMEOUT_MS = 1600;
     private static final int MAX_REDIRECT_HOPS = 3;
     private static final DateTimeFormatter ISO_DATE_UTC = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private static final List<String> MULTI_PART_TLDS = List.of(
             ".co.in", ".gov.in", ".nic.in", ".org.in", ".ac.in", ".co.uk", ".org.uk"
@@ -133,6 +139,7 @@ public class UrlIntelligenceService {
 
         if (!IPV4_PATTERN.matcher(canonicalDomain).matches()) {
             inspectDnsRecords(canonicalDomain, anatomy.domain(), info);
+            inspectRdapMetadata(anatomy.domain(), info);
         }
 
         probeHttpAndTls(normalizedUrl, anatomy.domain(), info);
@@ -362,6 +369,153 @@ public class UrlIntelligenceService {
         return value != null && value.endsWith(".") ? value.substring(0, value.length() - 1) : value;
     }
 
+    private void inspectRdapMetadata(String registeredDomain, UrlIntelligence info) {
+        if (httpClient == null || registeredDomain == null || registeredDomain.isBlank()) {
+            return;
+        }
+        String currentUrl = "https://rdap.org/domain/" + registeredDomain;
+        for (int hop = 0; hop <= 2; hop++) {
+            try {
+                URI uri = URI.create(currentUrl);
+                String host = uri.getHost();
+                if (host == null || resolvesToNonPublic(host)) {
+                    return;
+                }
+                HttpRequest req = HttpRequest.newBuilder(uri)
+                        .timeout(Duration.ofMillis(RDAP_TIMEOUT_MS))
+                        .header("User-Agent", "CyberAware-URL-Intelligence/2.0")
+                        .header("Accept", "application/rdap+json, application/json")
+                        .GET()
+                        .build();
+                HttpResponse<String> response = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                if (status >= 200 && status < 300) {
+                    parseRdapJson(response.body(), info);
+                    return;
+                }
+                if (status >= 300 && status < 400) {
+                    Optional<String> loc = response.headers().firstValue("Location");
+                    if (loc.isEmpty() || loc.get().isBlank()) {
+                        return;
+                    }
+                    URI next = uri.resolve(loc.get().trim());
+                    if (!"https".equalsIgnoreCase(next.getScheme()) && !"http".equalsIgnoreCase(next.getScheme())) {
+                        return;
+                    }
+                    currentUrl = next.toString();
+                } else {
+                    return;
+                }
+            } catch (Exception ex) {
+                logger.debug("RDAP lookup skipped for {}: {}", registeredDomain, ex.getMessage());
+                return;
+            }
+        }
+    }
+
+    void parseRdapJson(String jsonBody, UrlIntelligence info) {
+        if (jsonBody == null || jsonBody.isBlank()) {
+            return;
+        }
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(jsonBody);
+
+            Instant createdInstant = null;
+            JsonNode events = root.path("events");
+            if (events.isArray()) {
+                for (JsonNode ev : events) {
+                    String action = ev.path("eventAction").asText("");
+                    if ("registration".equalsIgnoreCase(action) || "registered".equalsIgnoreCase(action)) {
+                        createdInstant = parseRdapInstant(ev.path("eventDate").asText(""));
+                        if (createdInstant != null) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (createdInstant != null) {
+                long ageDays = Math.max(0L, ChronoUnit.DAYS.between(createdInstant, Instant.now()));
+                String isoDate = ISO_DATE_UTC.format(createdInstant);
+                info.setDomainCreatedDate(isoDate);
+                info.setDomainAgeDays(ageDays);
+                info.setDomainAgeStatus(formatDomainAge(ageDays, isoDate));
+            }
+
+            String registrar = extractRdapRegistrar(root.path("entities"));
+            if (registrar != null && !registrar.isBlank()) {
+                info.setRegistrarName(registrar);
+            }
+        } catch (Exception ex) {
+            logger.debug("RDAP JSON parse error: {}", ex.getMessage());
+        }
+    }
+
+    private Instant parseRdapInstant(String rawDate) {
+        if (rawDate == null || rawDate.isBlank()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(rawDate.trim()).toInstant();
+        } catch (Exception ignored) {
+            try {
+                if (rawDate.length() >= 10) {
+                    return LocalDate.parse(rawDate.substring(0, 10)).atStartOfDay(ZoneOffset.UTC).toInstant();
+                }
+            } catch (Exception ignoredAgain) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private String extractRdapRegistrar(JsonNode entities) {
+        if (!entities.isArray()) {
+            return null;
+        }
+        for (JsonNode entity : entities) {
+            JsonNode roles = entity.path("roles");
+            boolean isRegistrar = false;
+            if (roles.isArray()) {
+                for (JsonNode role : roles) {
+                    if ("registrar".equalsIgnoreCase(role.asText())) {
+                        isRegistrar = true;
+                        break;
+                    }
+                }
+            }
+            if (!isRegistrar) {
+                continue;
+            }
+            JsonNode vcard = entity.path("vcardArray");
+            if (vcard.isArray() && vcard.size() > 1 && vcard.get(1).isArray()) {
+                for (JsonNode prop : vcard.get(1)) {
+                    if (prop.isArray() && prop.size() >= 4 && "fn".equalsIgnoreCase(prop.get(0).asText())) {
+                        String fn = prop.get(3).asText("").trim();
+                        if (!fn.isEmpty()) {
+                            return fn.length() > 64 ? fn.substring(0, 61) + "..." : fn;
+                        }
+                    }
+                }
+            }
+            String handle = entity.path("handle").asText("").trim();
+            if (!handle.isEmpty()) {
+                return handle;
+            }
+        }
+        return null;
+    }
+
+    private String formatDomainAge(long ageDays, String isoDate) {
+        if (ageDays < 30) {
+            return ageDays + " days (registered " + isoDate + ")";
+        }
+        if (ageDays < 365) {
+            return (ageDays / 30) + " mos (registered " + isoDate + ")";
+        }
+        return (ageDays / 365) + " yrs (registered " + isoDate + ")";
+    }
+
     private void probeHttpAndTls(String startUrl, String initialRootDomain, UrlIntelligence info) {
         boolean isHttpsStart = startUrl.toLowerCase(Locale.ROOT).startsWith("https://");
         if (!isHttpsStart) {
@@ -516,7 +670,7 @@ public class UrlIntelligenceService {
             List<String> preview = new ArrayList<>();
             for (String san : allSans) {
                 preview.add(san);
-                if (preview.size() >= 8) {
+                if (preview.size() >= 50) {
                     break;
                 }
             }

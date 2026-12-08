@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CyberAware — URL Security &amp; Threat Intelligence</title>
-    <link rel="stylesheet" href="/style.css?v=6.0">
+    <link rel="stylesheet" href="/style.css?v=7.0">
 </head>
 <body>
 
@@ -136,6 +136,8 @@
             </div>
 
             <div class="segmented-actions no-print" role="group" aria-label="Export Report">
+                <button type="button" id="copy-summary-btn" class="seg-btn">Summary</button>
+                <button type="button" id="copy-link-btn" class="seg-btn">Share Link</button>
                 <button type="button" id="copy-json-btn" class="seg-btn">Copy JSON</button>
                 <button type="button" id="download-json-btn" class="seg-btn">JSON</button>
                 <button type="button" id="download-csv-btn" class="seg-btn">CSV</button>
@@ -218,6 +220,20 @@
                 </div>
                 <code id="inspected-url" class="canonical-url"></code>
                 <div id="anatomy-tokens" class="anatomy-row"></div>
+                <div id="query-params-wrap" class="query-params-wrap hidden">
+                    <span class="section-label">Query Parameters</span>
+                    <div class="table-wrap">
+                        <table class="findings-table">
+                            <thead>
+                                <tr>
+                                    <th>Parameter</th>
+                                    <th>Decoded Value</th>
+                                </tr>
+                            </thead>
+                            <tbody id="query-params-body"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -262,6 +278,14 @@
                         <div class="detail-row">
                             <dt>DNS Latency</dt>
                             <dd id="infra-dns-latency" class="mono">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Domain Age (RDAP)</dt>
+                            <dd id="infra-domain-age" class="mono">—</dd>
+                        </div>
+                        <div class="detail-row">
+                            <dt>Registrar</dt>
+                            <dd id="infra-registrar">—</dd>
                         </div>
                     </dl>
                 </div>
@@ -390,6 +414,6 @@
     </div>
 </footer>
 
-<script src="/app.js?v=6.0"></script>
+<script src="/app.js?v=7.0"></script>
 </body>
 </html>

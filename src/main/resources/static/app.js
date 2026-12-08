@@ -60,6 +60,8 @@
     const inspectedUrl = document.getElementById("inspected-url");
     const lexicalMeta = document.getElementById("lexical-meta");
     const anatomyTokens = document.getElementById("anatomy-tokens");
+    const queryParamsWrap = document.getElementById("query-params-wrap");
+    const queryParamsBody = document.getElementById("query-params-body");
 
     // View 2: DNS, Domain Posture, TLS & Security Headers
     const infraIpv4 = document.getElementById("infra-ipv4");
@@ -71,6 +73,8 @@
     const infraSpf = document.getElementById("infra-spf");
     const infraDmarc = document.getElementById("infra-dmarc");
     const infraDnsLatency = document.getElementById("infra-dns-latency");
+    const infraDomainAge = document.getElementById("infra-domain-age");
+    const infraRegistrar = document.getElementById("infra-registrar");
 
     const infraTlsStatus = document.getElementById("infra-tls-status");
     const infraTlsCipher = document.getElementById("infra-tls-cipher");
@@ -100,6 +104,8 @@
     // Export Actions & Subnav
     const subnavButtons = document.querySelectorAll(".subnav-btn");
     const reportViews = document.querySelectorAll(".report-view");
+    const copySummaryBtn = document.getElementById("copy-summary-btn");
+    const copyLinkBtn = document.getElementById("copy-link-btn");
     const copyJsonBtn = document.getElementById("copy-json-btn");
     const copyJsonInlineBtn = document.getElementById("copy-json-inline-btn");
     const downloadJsonBtn = document.getElementById("download-json-btn");
@@ -224,6 +230,7 @@
         mainShell.classList.remove("has-report");
         resultContent.classList.add("hidden");
         resultPlaceholder.classList.remove("hidden");
+        window.history.replaceState(null, "", window.location.pathname);
         urlInput.focus();
     });
 
@@ -237,6 +244,21 @@
         const ok = await copyTextToClipboard(lastExportReport.defangedUrl);
         copyDefangedBtn.textContent = ok ? "Copied" : "Failed";
         setTimeout(() => { copyDefangedBtn.textContent = "Copy"; }, 1500);
+    });
+
+    copySummaryBtn.addEventListener("click", async () => {
+        if (!lastExportReport) return;
+        const ok = await copyTextToClipboard(buildExecutiveSummary(lastExportReport));
+        copySummaryBtn.textContent = ok ? "Copied" : "Failed";
+        setTimeout(() => { copySummaryBtn.textContent = "Summary"; }, 1500);
+    });
+
+    copyLinkBtn.addEventListener("click", async () => {
+        if (!lastExportReport?.url) return;
+        const shareUrl = `${window.location.origin}${window.location.pathname}?url=${encodeURIComponent(lastExportReport.url)}`;
+        const ok = await copyTextToClipboard(shareUrl);
+        copyLinkBtn.textContent = ok ? "Copied" : "Failed";
+        setTimeout(() => { copyLinkBtn.textContent = "Share Link"; }, 1500);
     });
 
     copyJsonBtn.addEventListener("click", async () => {
@@ -297,8 +319,8 @@
         const rows = [
             [
                 "ScanID", "URL", "DefangedURL", "Domain", "Protocol", "RiskScore", "RiskLevel",
-                "SecurityGrade", "ThreatCategory", "BlacklistStatus", "DNS", "TLS",
-                "TLSProtocol", "HTTPProtocol", "SPF", "DMARC", "Entropy", "RuleCount"
+                "SecurityGrade", "ThreatCategory", "BlacklistStatus", "DomainCreated", "DomainAgeDays",
+                "Registrar", "DNS", "TLS", "TLSProtocol", "HTTPProtocol", "SPF", "DMARC", "Entropy", "RuleCount"
             ],
             [
                 r.scanId,
@@ -311,6 +333,9 @@
                 r.securityGrade,
                 r.threatCategory,
                 r.blacklistStatus,
+                intel.domainCreatedDate || "",
+                intel.domainAgeDays ?? "",
+                intel.registrarName || "",
                 intel.dnsStatus || "",
                 intel.tlsStatus || "",
                 intel.tlsProtocol || "",
@@ -322,6 +347,27 @@
             ]
         ];
         return rows.map((row) => row.map(esc).join(",")).join("\n");
+    }
+
+    function buildExecutiveSummary(r) {
+        const intel = r.intelligence || {};
+        const lines = [
+            `CyberAware URL Security Assessment (#${r.scanId ?? "-"})`,
+            `Target (Defanged): ${r.defangedUrl || r.url}`,
+            `Verdict: ${r.riskLevel} RISK (${r.riskScore}/100) · Grade ${r.securityGrade} · ${r.threatCategory}`,
+            `Blacklist: ${r.blacklistDetail || r.blacklistStatus}`,
+            `DNS: ${intel.dnsStatus || "Not probed"} | Domain Age: ${intel.domainAgeStatus || "Unavailable"}${intel.registrarName ? " (" + intel.registrarName + ")" : ""}`,
+            `TLS: ${intel.tlsStatus || "N/A"}${intel.tlsProtocol ? " · " + intel.tlsProtocol : ""}`,
+            `SPF: ${intel.spfRecord || "Unavailable"} | DMARC: ${intel.dmarcRecord || "Unavailable"}`
+        ];
+        const rules = Array.isArray(r.triggeredRules) ? r.triggeredRules : [];
+        if (rules.length > 0) {
+            lines.push(`Findings (${rules.length}): ` + rules.map((hit) => `${hit.rule} (+${hit.points})`).join("; "));
+        } else {
+            lines.push("Findings: None");
+        }
+        lines.push(`Recommendation: ${r.recommendation || ""}`);
+        return lines.join("\n");
     }
 
     async function copyTextToClipboard(text) {
@@ -404,6 +450,9 @@
             jsonPreviewCode.textContent = JSON.stringify(lastExportReport, null, 2);
             renderResult(data);
             activateReportView("overview");
+            if (data.analyzedUrl) {
+                window.history.replaceState(null, "", `?url=${encodeURIComponent(data.analyzedUrl)}`);
+            }
             loadRecentUrls();
             loadStats();
         } catch (err) {
@@ -529,6 +578,7 @@
         const qParams = intel.queryParamCount ?? 0;
         lexicalMeta.textContent = `${urlLen} chars · depth ${depth} · ${qParams} param${qParams === 1 ? "" : "s"}`;
         renderAnatomyTokens(intel.anatomy, result);
+        renderQueryParams(result.analyzedUrl);
 
         // View 2: Extended DNS & Domain Posture
         infraIpv4.textContent = formatList(intel.ipv4Addresses, intel.dnsResolved ? "None" : "Unresolved");
@@ -540,6 +590,11 @@
         infraSpf.textContent = intel.spfRecord || "Unavailable";
         infraDmarc.textContent = intel.dmarcRecord || "Unavailable";
         infraDnsLatency.textContent = intel.dnsLatencyMs ? `${intel.dnsLatencyMs} ms` : "—";
+        infraDomainAge.textContent = intel.domainAgeStatus || "Unavailable";
+        infraDomainAge.className = `mono ${
+            intel.domainAgeDays != null && intel.domainAgeDays < 30 ? "tel-warn" : ""
+        }`.trim();
+        infraRegistrar.textContent = intel.registrarName || "Unavailable";
 
         // View 2: TLS & HTTP Transport
         infraTlsStatus.textContent = intel.tlsStatus || "Not checked";
@@ -560,14 +615,7 @@
             infraTlsValidity.textContent = "N/A";
         }
 
-        if (Array.isArray(intel.tlsSans) && intel.tlsSans.length > 0) {
-            const extra = (intel.tlsSanCount || intel.tlsSans.length) - intel.tlsSans.length;
-            infraTlsSans.textContent = intel.tlsSans.slice(0, 3).join(", ") +
-                (extra > 0 ? ` (+${extra + Math.max(0, intel.tlsSans.length - 3)} more)` :
-                 intel.tlsSans.length > 3 ? ` (+${intel.tlsSans.length - 3} more)` : "");
-        } else {
-            infraTlsSans.textContent = "N/A";
-        }
+        renderTlsSans(intel);
 
         const serverPart = intel.serverHeader ? ` (${intel.serverHeader})` : "";
         infraServer.textContent = `${protoPrefix}${httpStr}${serverPart}`;
@@ -638,6 +686,109 @@
             return fallbackText;
         }
         return items.join(", ");
+    }
+
+    function renderTlsSans(intel) {
+        infraTlsSans.innerHTML = "";
+        const sans = Array.isArray(intel.tlsSans) ? intel.tlsSans : [];
+        if (sans.length === 0) {
+            infraTlsSans.textContent = "N/A";
+            return;
+        }
+
+        const totalCount = intel.tlsSanCount || sans.length;
+        const collapsedCount = 3;
+        const collapsedText = sans.slice(0, collapsedCount).join(", ");
+
+        const summarySpan = document.createElement("span");
+        summarySpan.textContent = collapsedText;
+        infraTlsSans.appendChild(summarySpan);
+
+        if (totalCount <= collapsedCount) {
+            return;
+        }
+
+        const remaining = totalCount - collapsedCount;
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "mini-link-btn";
+        toggleBtn.textContent = ` (+${remaining} more)`;
+
+        const expandedWrap = document.createElement("div");
+        expandedWrap.className = "san-expanded-list hidden";
+        sans.forEach((san) => {
+            const item = document.createElement("span");
+            item.className = "san-item";
+            item.textContent = san;
+            expandedWrap.appendChild(item);
+        });
+        if (totalCount > sans.length) {
+            const capNote = document.createElement("span");
+            capNote.className = "muted small-text";
+            capNote.textContent = `+${totalCount - sans.length} more on cert`;
+            expandedWrap.appendChild(capNote);
+        }
+
+        let isExpanded = false;
+        toggleBtn.addEventListener("click", () => {
+            isExpanded = !isExpanded;
+            expandedWrap.classList.toggle("hidden", !isExpanded);
+            toggleBtn.textContent = isExpanded ? " (Show less)" : ` (+${remaining} more)`;
+        });
+
+        infraTlsSans.appendChild(toggleBtn);
+        infraTlsSans.appendChild(expandedWrap);
+    }
+
+    function renderQueryParams(analyzedUrl) {
+        queryParamsBody.innerHTML = "";
+        if (!analyzedUrl) {
+            queryParamsWrap.classList.add("hidden");
+            return;
+        }
+        let entries = [];
+        try {
+            entries = Array.from(new URL(analyzedUrl).searchParams.entries());
+        } catch {
+            queryParamsWrap.classList.add("hidden");
+            return;
+        }
+        if (entries.length === 0) {
+            queryParamsWrap.classList.add("hidden");
+            return;
+        }
+
+        const sensitiveKeys = new Set([
+            "redirect", "next", "url", "goto", "return", "returnurl", "dest", "target", "apk", "token"
+        ]);
+        queryParamsWrap.classList.remove("hidden");
+
+        entries.forEach(([key, val]) => {
+            const tr = document.createElement("tr");
+
+            const tdKey = document.createElement("td");
+            tdKey.className = "rule-name-cell mono";
+            const keyWrap = document.createElement("span");
+            keyWrap.className = "param-key-wrap";
+            const keyText = document.createElement("span");
+            keyText.textContent = key;
+            keyWrap.appendChild(keyText);
+            if (sensitiveKeys.has(key.toLowerCase())) {
+                const flag = document.createElement("span");
+                flag.className = "tag tag-medium";
+                flag.textContent = "Redirect / Payload Key";
+                keyWrap.appendChild(flag);
+            }
+            tdKey.appendChild(keyWrap);
+
+            const tdVal = document.createElement("td");
+            tdVal.className = "mono small-text";
+            tdVal.textContent = val || "(empty)";
+
+            tr.appendChild(tdKey);
+            tr.appendChild(tdVal);
+            queryParamsBody.appendChild(tr);
+        });
     }
 
     function renderSecurityHeaders(headers) {
@@ -827,4 +978,12 @@
     updatePreflightPreview();
     loadRecentUrls();
     loadStats();
+
+    const initialSharedUrl = new URLSearchParams(window.location.search).get("url");
+    if (initialSharedUrl && initialSharedUrl.trim()) {
+        urlInput.value = initialSharedUrl.trim();
+        updateInputChrome();
+        updatePreflightPreview();
+        executeUrlScan(initialSharedUrl.trim());
+    }
 })();

@@ -67,4 +67,40 @@ class UrlIntelligenceServiceTest {
         assertThat(intel.getMxRecords()).isEmpty();
         assertThat(intel.getTlsSans()).isEmpty();
     }
+
+    @Test
+    void parseRdapJsonShouldExtractRegistrationDateAgeAndRegistrar() {
+        UrlIntelligenceService service = new UrlIntelligenceService(false);
+        UrlIntelligence info = new UrlIntelligence();
+
+        String rdapPayload = """
+                {
+                  "ldhName": "WIKIPEDIA.ORG",
+                  "events": [
+                    { "eventAction": "last changed", "eventDate": "2024-01-10T00:00:00Z" },
+                    { "eventAction": "registration", "eventDate": "2001-01-13T00:12:14Z" }
+                  ],
+                  "entities": [
+                    {
+                      "roles": ["registrar"],
+                      "handle": "292",
+                      "vcardArray": [
+                        "vcard",
+                        [
+                          ["version", {}, "text", "4.0"],
+                          ["fn", {}, "text", "MarkMonitor Inc."]
+                        ]
+                      ]
+                    }
+                  ]
+                }
+                """;
+
+        service.parseRdapJson(rdapPayload, info);
+
+        assertThat(info.getDomainCreatedDate()).isEqualTo("2001-01-13");
+        assertThat(info.getDomainAgeDays()).isGreaterThan(3650L);
+        assertThat(info.getRegistrarName()).isEqualTo("MarkMonitor Inc.");
+        assertThat(info.getDomainAgeStatus()).contains("2001-01-13");
+    }
 }

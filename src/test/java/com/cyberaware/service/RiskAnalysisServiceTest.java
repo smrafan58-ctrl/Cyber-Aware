@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.cyberaware.dto.BlacklistCheckResult;
 import com.cyberaware.dto.ScanResult;
+import com.cyberaware.dto.UrlIntelligence;
 import com.cyberaware.repository.BlacklistedUrlRepository;
 import com.cyberaware.repository.ScanHistoryRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,13 +18,14 @@ import org.springframework.web.client.RestTemplate;
 
 class RiskAnalysisServiceTest {
 
+    private CloudBlacklistService cloudBlacklistService;
     private ScanHistoryRepository scanHistoryRepository;
     private RiskAnalysisService riskAnalysisService;
 
     @BeforeEach
     void setUp() {
         BlacklistedUrlRepository blacklistedUrlRepository = mock(BlacklistedUrlRepository.class);
-        CloudBlacklistService cloudBlacklistService = new CloudBlacklistService(
+        cloudBlacklistService = new CloudBlacklistService(
                 blacklistedUrlRepository,
                 new RestTemplate(),
                 "",
@@ -150,5 +152,36 @@ class RiskAnalysisServiceTest {
         assertThat(result.getRiskLevel()).isEqualTo("HIGH");
         assertThat(result.getThreatCategory()).isEqualTo("Phishing");
         assertThat(result.getBlacklistStatus()).isEqualTo("FLAGGED");
+    }
+
+    @Test
+    void typosquattedBrandDomainShouldTriggerPhishingFinding() {
+        ScanResult result = riskAnalysisService.analyzeUrl("https://wikiped1a.org/login");
+
+        assertThat(result.getRiskScore()).isGreaterThanOrEqualTo(30);
+        assertThat(result.getRuleHits()).extracting(ScanResult.RuleHit::rule)
+                .contains("Typosquatted Domain");
+    }
+
+    @Test
+    void newlyRegisteredDomainAndWeakTlsShouldTriggerInfrastructureFindings() {
+        UrlIntelligenceService mockIntel = mock(UrlIntelligenceService.class);
+        UrlIntelligence info = new UrlIntelligence();
+        info.setAnatomy(new UrlIntelligence.UrlAnatomy("https", "", "", "freshphish.example", "", "/", ""));
+        info.setDomainEntropy(3.2);
+        info.setDomainAgeDays(4L);
+        info.setTlsChecked(true);
+        info.setTlsValid(true);
+        info.setTlsProtocol("TLSv1.1");
+        when(mockIntel.inspect("https://freshphish.example", "freshphish.example")).thenReturn(info);
+
+        RiskAnalysisService service = new RiskAnalysisService(cloudBlacklistService, scanHistoryRepository, mockIntel);
+        ScanResult result = service.analyzeUrl("https://freshphish.example");
+
+        // +20 (Newly Registered Domain) + +15 (Legacy TLS Protocol) = 35
+        assertThat(result.getRiskScore()).isEqualTo(35);
+        assertThat(result.getRiskLevel()).isEqualTo("MEDIUM");
+        assertThat(result.getRuleHits()).extracting(ScanResult.RuleHit::rule)
+                .contains("Newly Registered Domain", "Legacy TLS Protocol");
     }
 }

@@ -217,7 +217,7 @@ public class RiskAnalysisService {
             ruleHits.add(new ScanResult.RuleHit("Raw IP Host", 35, cat, detail));
         }
 
-        // 4. Lookalike / Spoofed Brand Domain (+30)
+        // 4. Lookalike / Spoofed / Typosquatted Brand Domain (+30)
         if (isLookalikeBrandDomain(validated.host)) {
             rawScore += 30;
             phishingScore += 30;
@@ -225,6 +225,17 @@ public class RiskAnalysisService {
             String detail = "Domain '" + validated.host + "' mimics a trusted bank, government, or well-known service.";
             reasons.add("Lookalike Brand/KYC Domain (+30): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Lookalike Brand Domain", 30, CATEGORY_PHISHING, detail));
+        } else {
+            String impersonatedBrand = findTyposquattedBrand(validated.host, intelligence);
+            if (impersonatedBrand != null) {
+                rawScore += 30;
+                phishingScore += 30;
+                heuristicPoints += 30;
+                String detail = "Domain '" + validated.host + "' closely resembles official brand '"
+                        + impersonatedBrand + "' (possible typosquatting).";
+                reasons.add("Typosquatted Brand Domain (+30): " + detail);
+                ruleHits.add(new ScanResult.RuleHit("Typosquatted Domain", 30, CATEGORY_PHISHING, detail));
+            }
         }
 
         // 5. Deceptive URL Structure (+25)
@@ -310,6 +321,40 @@ public class RiskAnalysisService {
                     + intelligence.getTlsStatus() + ").";
             reasons.add("Untrusted TLS Certificate (+15): " + detail);
             ruleHits.add(new ScanResult.RuleHit("Untrusted TLS Certificate", 15, CATEGORY_PHISHING, detail));
+        }
+
+        // 12. Newly Registered Domain (< 30 days via RDAP) (+20)
+        if (intelligence != null && intelligence.getDomainAgeDays() != null
+                && intelligence.getDomainAgeDays() < 30
+                && !isTrustedOfficialDomain(validated.host)) {
+            rawScore += 20;
+            phishingScore += 20;
+            heuristicPoints += 20;
+            String detail = "Domain was registered " + intelligence.getDomainAgeDays()
+                    + " days ago (< 30 days), which is common in disposable phishing campaigns.";
+            reasons.add("Newly Registered Domain (+20): " + detail);
+            ruleHits.add(new ScanResult.RuleHit("Newly Registered Domain", 20, CATEGORY_PHISHING, detail));
+        }
+
+        // 13. Deprecated TLS Protocol (+15) or Short-Lived Certificate Expiry (+10)
+        if (intelligence != null && intelligence.isTlsChecked()) {
+            String proto = intelligence.getTlsProtocol();
+            if ("TLSv1".equalsIgnoreCase(proto) || "TLSv1.1".equalsIgnoreCase(proto)) {
+                rawScore += 15;
+                phishingScore += 15;
+                infrastructurePoints += 15;
+                String detail = "Server negotiated deprecated transport protocol (" + proto + ").";
+                reasons.add("Legacy TLS Protocol (+15): " + detail);
+                ruleHits.add(new ScanResult.RuleHit("Legacy TLS Protocol", 15, CATEGORY_PHISHING, detail));
+            } else if (intelligence.isTlsValid() && intelligence.getTlsDaysRemaining() != null
+                    && intelligence.getTlsDaysRemaining() >= 0 && intelligence.getTlsDaysRemaining() < 14) {
+                rawScore += 10;
+                phishingScore += 10;
+                infrastructurePoints += 10;
+                String detail = "TLS certificate expires within " + intelligence.getTlsDaysRemaining() + " days.";
+                reasons.add("TLS Certificate Expiring Soon (+10): " + detail);
+                ruleHits.add(new ScanResult.RuleHit("TLS Expiring Soon", 10, CATEGORY_PHISHING, detail));
+            }
         }
 
         int finalScore = Math.min(100, rawScore);
@@ -454,6 +499,61 @@ public class RiskAnalysisService {
             }
         }
         return false;
+    }
+
+    private String findTyposquattedBrand(String host, UrlIntelligence intelligence) {
+        if (VALID_IPV4_PATTERN.matcher(host).matches() || URL_SHORTENERS.contains(host) || isTrustedOfficialDomain(host)) {
+            return null;
+        }
+        if (intelligence == null || intelligence.getAnatomy() == null) {
+            return null;
+        }
+        String candidateLabel = extractPrimaryLabel(intelligence.getAnatomy().domain());
+        if (candidateLabel.length() < 5) {
+            return null;
+        }
+        for (String trusted : TRUSTED_OFFICIAL_DOMAINS) {
+            String trustedLabel = extractPrimaryLabel(trusted);
+            if (trustedLabel.length() < 5) {
+                continue;
+            }
+            if (Math.abs(candidateLabel.length() - trustedLabel.length()) > 2) {
+                continue;
+            }
+            int maxDist = trustedLabel.length() >= 8 ? 2 : 1;
+            int dist = levenshteinDistance(candidateLabel, trustedLabel);
+            if (dist >= 1 && dist <= maxDist) {
+                return trusted;
+            }
+        }
+        return null;
+    }
+
+    private String extractPrimaryLabel(String domain) {
+        if (domain == null || domain.isBlank()) {
+            return "";
+        }
+        int dotIdx = domain.indexOf('.');
+        return (dotIdx > 0 ? domain.substring(0, dotIdx) : domain).toLowerCase(Locale.ROOT);
+    }
+
+    private int levenshteinDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        int[] curr = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            curr[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                curr[j] = Math.min(Math.min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] tmp = prev;
+            prev = curr;
+            curr = tmp;
+        }
+        return prev[b.length()];
     }
 
     private boolean isTrustedOfficialDomain(String host) {

@@ -657,6 +657,7 @@ body {
 /* Export Segmented Actions */
 .segmented-actions {
     display: inline-flex;
+    flex-wrap: wrap;
     border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;
@@ -953,6 +954,36 @@ body {
     color: var(--text-primary);
     font-weight: 500;
     word-break: break-word;
+}
+
+.query-params-wrap {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.param-key-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.san-expanded-list {
+    margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+.san-item {
+    background: var(--bg-subtle);
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
 }
 
 /* Redirects & Tables */
