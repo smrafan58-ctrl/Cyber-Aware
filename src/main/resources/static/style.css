@@ -416,44 +416,6 @@ body {
     text-align: left;
 }
 
-.recent-row {
-    margin-top: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    font-size: 0.79rem;
-}
-
-.recent-caption {
-    color: var(--text-muted);
-}
-
-.recent-links {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-}
-
-.recent-link {
-    border: none;
-    background: transparent;
-    padding: 1px 0;
-    font-family: "Cascadia Code", Consolas, monospace;
-    font-size: 0.77rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    border-bottom: 1px dashed var(--border-strong);
-    transition: color 0.15s, border-color 0.15s;
-}
-
-.recent-link:hover {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-}
-
 .hero-footnote {
     margin: 22px 0 0;
     font-size: 0.77rem;

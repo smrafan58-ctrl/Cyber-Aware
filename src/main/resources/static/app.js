@@ -24,8 +24,6 @@
     const preflightLine = document.getElementById("preflight-line");
     const pfStatus = document.getElementById("pf-status");
     const scanPipeline = document.getElementById("scan-pipeline");
-    const recentUrlsBar = document.getElementById("recent-urls-bar");
-    const recentUrlsList = document.getElementById("recent-urls-list");
 
     const resultPlaceholder = document.getElementById("result-placeholder");
     const resultContent = document.getElementById("result-content");
@@ -453,7 +451,6 @@
             if (data.analyzedUrl) {
                 window.history.replaceState(null, "", `?url=${encodeURIComponent(data.analyzedUrl)}`);
             }
-            loadRecentUrls();
             loadStats();
         } catch (err) {
             showError(err.message || "Unable to reach CyberAware analysis service.");
@@ -885,37 +882,6 @@
         anatomyTokens.appendChild(chip);
     }
 
-    async function loadRecentUrls() {
-        try {
-            const response = await fetch("/api/recent-urls");
-            if (!response.ok) return;
-            const items = await response.json();
-            if (!Array.isArray(items) || items.length === 0) {
-                recentUrlsBar.classList.add("hidden");
-                return;
-            }
-            recentUrlsBar.classList.remove("hidden");
-            recentUrlsList.innerHTML = "";
-
-            items.forEach((item) => {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "recent-link";
-                btn.title = `Inspect ${item.scannedUrl}`;
-                btn.textContent = `${item.domain} (${item.riskScore})`;
-                btn.addEventListener("click", () => {
-                    urlInput.value = item.scannedUrl;
-                    updateInputChrome();
-                    updatePreflightPreview();
-                    executeUrlScan(item.scannedUrl);
-                });
-                recentUrlsList.appendChild(btn);
-            });
-        } catch {
-            // Non-critical
-        }
-    }
-
     async function loadStats() {
         try {
             const response = await fetch("/api/stats");
@@ -976,7 +942,6 @@
 
     updateInputChrome();
     updatePreflightPreview();
-    loadRecentUrls();
     loadStats();
 
     const initialSharedUrl = new URLSearchParams(window.location.search).get("url");
