@@ -1,6 +1,31 @@
 # CyberAware — URL Security Scanner
 
-A focused, production-ready **Java 17+ / Spring Boot 3** web application that scans URLs for **Phishing**, **Malware / Malicious APK links**, and **Cloud Blacklist matches** using **Google Safe Browsing API v4**, a database-backed `BlacklistedUrl` table, and structural URL heuristics.
+A **Java 17+ / Spring Boot 3** API backend and standalone static web console that scan URLs for **Phishing**, **Malware / Malicious APK links**, and **Cloud Blacklist matches** using **Google Safe Browsing API v4**, a database-backed `BlacklistedUrl` table, live DNS/TLS probing, and structural URL heuristics.
+
+---
+
+## Project Structure
+
+```text
+.
+├── backend/                  # Spring Boot 3.3.5 REST API & threat engine
+│   ├── pom.xml
+│   └── src/
+│       ├── main/java/com/cyberaware/
+│       ├── main/resources/application.properties
+│       └── test/java/com/cyberaware/
+├── frontend/                 # Standalone static UI (HTML5 / CSS3 / Vanilla JS)
+│   ├── index.html
+│   ├── style.css
+│   ├── app.js
+│   └── config.js             # Runtime backend API origin configuration
+└── deploy/                   # Dockerfiles, Nginx proxy, Compose & deployment guide
+    ├── backend/
+    ├── frontend/
+    ├── docker-compose.yml
+    ├── .env.example
+    └── README.md
+```
 
 ---
 
@@ -16,90 +41,55 @@ A focused, production-ready **Java 17+ / Spring Boot 3** web application that sc
   - Gracefully falls back to local URL heuristics + database blacklist if the API key is missing or external requests fail.
 - **Live Infrastructure & Threat Intelligence (`UrlIntelligenceService`)**
   - SSRF-protected multi-record DNS & reverse-DNS PTR resolution, live HTTPS X.509 certificate & TLS cipher suite inspection, HTTP Security Headers audit (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy), safe redirect-hop tracing, Shannon entropy scoring, and segmented URL Anatomy decomposition.
-- **Enterprise URL Intelligence Console (`src/main/resources/static/`)**
-  - Minimalist executive interface with Light/Dark theme toggle, header telemetry (`GET /api/stats`), unified URL search capsule, live pre-flight validation, and clickable recent inspections (`GET /api/recent-urls`).
-  - Multi-view Security Assessment Report (**Overview**, **DNS & TLS Security**, **Policy Findings**, **Audit JSON**) featuring Security Grade (`A+`–`F`), sub-score composition bars, cybersecurity defanged URL copy (`hxxp://...[.]...`), CSV & JSON downloads, and multi-section Print/PDF audit layout.
+- **Standalone URL Intelligence Console (`frontend/`)**
+  - Minimalist executive interface with Light/Dark theme toggle, header telemetry (`GET /api/stats`), unified URL search capsule, live pre-flight validation, and configurable backend API origin via `frontend/config.js`.
+  - Multi-view Security Assessment Report (**Overview**, **DNS & TLS**, **Policy Findings**, **Audit JSON**) featuring Security Grade (`A+`–`F`), sub-score composition bars, cybersecurity defanged URL copy (`hxxp://...[.]...`), CSV & JSON downloads, and multi-section Print/PDF audit layout.
 
 ---
 
-## Tech Stack
-
-- **Backend:** Java 17+, Spring Boot 3.3.5 (Spring Web, Spring Data JPA, Validation)
-- **Database:** H2 In-Memory (default) / PostgreSQL (Supabase or Neon ready)
-- **Cloud API:** Google Safe Browsing API v4 (`RestTemplate`)
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript (`fetch` API)
-
----
-
-## Quick Start
+## Quick Start (Decoupled Local Dev)
 
 ### Prerequisites
 - **Java 17** or higher (`java -version`)
 - **Maven 3.8+** (`mvn -version`)
+- Any static file server for `frontend/` (e.g., Python `http.server`, Node `serve`, or VS Code Live Server)
 
-### Run Locally (H2 In-Memory)
+### 1. Run the Backend API (`backend/`)
 ```bash
+cd backend
 mvn spring-boot:run
 ```
+The API listens on `http://127.0.0.1:8080` by default (`GET /api/health`, `GET /api/stats`, `POST /api/scan`, `GET /api/recent-urls`), with CORS enabled for `http://localhost:*` and `http://127.0.0.1:*`.
 
-Then open:
-- **URL Scanner UI:** [http://localhost:8080](http://localhost:8080)
-- **H2 Console:** [http://localhost:8080/h2-console](http://localhost:8080/h2-console) (JDBC URL: `jdbc:h2:mem:cyberawaredb`, Username: `sa`, Password: empty)
-
-Run automated tests:
+Run automated backend tests:
 ```bash
+cd backend
 mvn clean test
 ```
 
+### 2. Run the Frontend (`frontend/`)
+Confirm `apiBaseUrl` in `frontend/config.js` matches your backend URL (`"http://localhost:8080"` by default), then serve `frontend/`:
+```bash
+cd frontend
+python -m http.server 3000
+```
+Open `http://localhost:3000` in your browser.
+
 ---
 
-## Adding Your Google Safe Browsing API Key
+## Deployment & Configuration
 
+See [deploy/README.md](deploy/README.md) for container and cloud hosting instructions (Railway, Render, Fly.io, Cloud Run, Vercel, Netlify, Docker Compose), plus [deploy/.env.example](deploy/.env.example) for environment variables.
+
+### Adding Your Google Safe Browsing API Key
 By default, `google.safebrowsing.api.key` is empty and the scanner operates in **Local Fallback** mode (URL heuristics + seeded database blacklist).
 
-To enable live Google Safe Browsing API v4 checks:
-1. Create an API key in Google Cloud Console and enable **Safe Browsing API**.
-2. Set `GOOGLE_SAFEBROWSING_API_KEY` or configure `src/main/resources/application.properties`:
-   ```properties
-   google.safebrowsing.api.key=YOUR_API_KEY_HERE
-   ```
-
----
-
-## Switching to Cloud PostgreSQL (Supabase / Neon)
-
-The PostgreSQL JDBC driver is pre-included in `pom.xml`. To persist URL scan history and blacklisted URLs in PostgreSQL:
-1. Open `src/main/resources/application.properties`.
-2. Comment out the H2 datasource properties.
-3. Uncomment and populate the PostgreSQL connection settings (`spring.datasource.url`, `username`, `password`, `driverClassName`, `spring.jpa.database-platform`).
-
----
-
-## REST API
-
-### `POST /api/scan`
-Request:
-```json
-{
-  "url": "http://secure-kyc-update-sbi.com/login"
-}
+To enable live Google Safe Browsing API v4 checks, set `GOOGLE_SAFEBROWSING_API_KEY` or configure `backend/src/main/resources/application.properties`:
+```properties
+google.safebrowsing.api.key=YOUR_API_KEY_HERE
 ```
 
-Response (`200 OK`):
-```json
-{
-  "scanId": 1,
-  "analyzedUrl": "http://secure-kyc-update-sbi.com/login",
-  "domain": "secure-kyc-update-sbi.com",
-  "riskScore": 100,
-  "riskLevel": "HIGH",
-  "threatCategory": "Phishing",
-  "blacklistStatus": "FLAGGED",
-  "blacklistDetail": "Flagged by Custom Blacklist DB (Google Safe Browsing API key not configured — local fallback active).",
-  "reasons": [
-    "Cloud Blacklist Match (+80): ..."
-  ],
-  "recommendation": "...",
-  "scannedAt": "2026-12-02T19:50:00"
-}
-```
+### Switching to Cloud PostgreSQL (Supabase / Neon)
+The PostgreSQL JDBC driver is pre-included in `backend/pom.xml`. To persist URL scan history and blacklisted URLs in PostgreSQL:
+1. Open `backend/src/main/resources/application.properties` (or pass `SPRING_DATASOURCE_*` env vars in production).
+2. Comment out the H2 datasource properties and populate the PostgreSQL connection settings.

@@ -3,6 +3,14 @@
 
     const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 56; // 351.86
 
+    const API_BASE_URL = ((window.CYBERAWARE_CONFIG && window.CYBERAWARE_CONFIG.apiBaseUrl) || "")
+        .trim()
+        .replace(/\/+$/, "");
+
+    function apiUrl(path) {
+        return `${API_BASE_URL}${path}`;
+    }
+
     const htmlEl = document.documentElement;
     const mainShell = document.getElementById("main-shell");
     const themeToggleBtn = document.getElementById("theme-toggle-btn");
@@ -433,7 +441,7 @@
         setLoading(true);
 
         try {
-            const response = await fetch("/api/scan", {
+            const response = await fetch(apiUrl("/api/scan"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ url: trimmed })
@@ -884,7 +892,7 @@
 
     async function loadStats() {
         try {
-            const response = await fetch("/api/stats");
+            const response = await fetch(apiUrl("/api/stats"));
             if (!response.ok) return;
             const stats = await response.json();
             statTotal.textContent = String(stats.totalScans ?? 0);

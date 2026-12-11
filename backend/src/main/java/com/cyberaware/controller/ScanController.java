@@ -38,6 +38,14 @@ public class ScanController {
         this.blacklistedUrlRepository = blacklistedUrlRepository;
     }
 
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> health() {
+        Map<String, String> payload = new LinkedHashMap<>();
+        payload.put("status", "UP");
+        payload.put("service", "cyberaware-backend");
+        return ResponseEntity.ok(payload);
+    }
+
     /**
      * Validates and scans a single URL, persists summary metadata in ScanHistory,
      * and returns the detailed ScanResult JSON.

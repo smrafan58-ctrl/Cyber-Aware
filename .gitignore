@@ -1,5 +1,6 @@
 # Maven build output
 target/
+backend/target/
 pom.xml.tag
 pom.xml.releaseBackup
 pom.xml.versionsBackup
@@ -21,7 +22,9 @@ release.properties
 *.log
 .env
 .env.*
+!.env.example
 application-local.properties
+backend/src/main/resources/application-local.properties
 
 # OS files
 .DS_Store

@@ -1,0 +1,8 @@
+.git/
+frontend/
+deploy/
+backend/target/
+*.log
+.env
+.env.*
+README.md
